@@ -6,6 +6,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd } = require('./ai-cau-hinh');
+const { ngayVN, taoSoChiPhi, kiemTran } = require('./so-chi-phi');
 
 const PORT = Number(process.env.PORT) || 3200;
 const HOST = '127.0.0.1';
@@ -664,11 +665,87 @@ async function goiClaude(system, content, tuyChon) {
 
 const loiCauHinhAi = (loi) => `Cấu hình AI (ai.json) lỗi: ${loi}`;
 // Mức AI cho một phiếu: ai.json (nếu có) chọn theo phiếu > vị trí > phòng > mặc định, lên bậc khi bị trả lại. Không có ai.json → model/effort cũ.
-function mucChoPhieu(p) {
-  const { cauHinh } = AI_CFG();
+// cauHinh: kết quả AI_CFG().cauHinh đã đọc MỘT lần cho cả lượt (không đọc lại giữa kiểm trần và gọi).
+function mucChoPhieu(cauHinh, p) {
   if (!cauHinh) return { muc: null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT, nhan: CLAUDE_MODEL };
   const m = chonMuc(cauHinh, { mucPhieu: p.muc_ai, maNhan: p.nguoi_nhan, phong: p.phong, soLanTraLai: p.so_lan_tra_lai || 0 });
   return { ...m, nhan: `${m.model}, mức ${cauHinh.muc[m.muc].ten || m.muc}, effort ${m.effort}` };
+}
+
+// ---------- Sổ chi phí và trần ----------
+// Sổ chỉ có khi cơ cấu đang chạy có ai.json hợp lệ (MdFlex: không có, không ghi).
+const soChiPhi = () => taoSoChiPhi({ dir: path.join(ROOT, 'data', 'chi-phi'), coCau: CO_CAU });
+// Nơi DUY NHẤT tính trần chi phí của một phiếu (đồng). cauHinh: ai.json đã đọc; Task 6 sẽ mở rộng ở đây.
+const tranPhieuCua = (cauHinh, p) => cauHinh.tran.phieu_vnd; // eslint-disable-line no-unused-vars
+const hienVnd = (x) => Number(x).toLocaleString('vi-VN') + ' đ';
+const homNay = () => ngayVN(new Date());
+// Trả null (còn ngân sách / không có trần) hoặc { loai, da_tieu_vnd, tran_vnd }. Lỗi đọc sổ ném ra: caller KHÔNG được gọi Claude.
+function kiemTranAI(cauHinh, p) {
+  if (!cauHinh || !cauHinh.tran) return null;
+  return kiemTran({ so: soChiPhi(), tran: cauHinh.tran, tranPhieu: p ? tranPhieuCua(cauHinh, p) : 0, maPhieu: p ? p.ma : undefined, themPhieu: p ? (p.tran_them_vnd || 0) : 0, ngay: homNay() });
+}
+const cauChamTran = (h) => `Chạm ${h.loai === 'ngay' ? 'trần ngày' : 'trần phiếu'}: đã tiêu ${hienVnd(h.da_tieu_vnd)} / trần ${hienVnd(h.tran_vnd)}, chờ CEO cho phép.`;
+// Đánh dấu phiếu chạm trần + nhật ký; trả câu thông báo. Không ghi phiếu (caller ghi).
+function danhDauChamTran(p, h) {
+  const luc = new Date().toISOString();
+  const cau = cauChamTran(h);
+  p.ai_cham_tran = { loai: h.loai, luc, da_tieu_vnd: h.da_tieu_vnd, tran_vnd: h.tran_vnd };
+  p.nhat_ky.push({ luc, ai: p.nguoi_nhan, hanh_dong: 'AI dừng: chạm trần chi phí', ghi_chu: cau, quy_dinh: p.quy_dinh.join(', ') });
+  return cau;
+}
+// Cờ loại ngày của ngày cũ coi như không có
+const chamTranConHieuLuc = (p) => !!(p && p.ai_cham_tran && (p.ai_cham_tran.loai !== 'ngay' || ngayVN(new Date(p.ai_cham_tran.luc)) === homNay()));
+// Ghi một dòng sổ sau lần gọi Claude thành công. Không có ai.json: không ghi.
+function ghiSoChiPhi(cauHinh, dong) {
+  if (!cauHinh) return;
+  const usd = Number(dong.usd) || 0;
+  soChiPhi().ghi({ luc: new Date().toISOString(), ...dong, usd, vnd: Math.round(usd * cauHinh.ty_gia_vnd) });
+}
+function chiPhiTongHop() {
+  const { cauHinh } = AI_CFG();
+  const ngay = homNay(); const so = soChiPhi();
+  const tong = cauHinh ? so.tongNgay(ngay) : { vnd: 0, usd: 0, so_lan: 0 };
+  const tran = cauHinh && cauHinh.tran ? { ngay_vnd: cauHinh.tran.ngay_vnd, them_vnd: so.themNgay(ngay), phieu_vnd: cauHinh.tran.phieu_vnd } : null;
+  const ds = tatCaPhieu().filter((p) => !phieuKhacCoCau(p) && chamTranConHieuLuc(p))
+    .map((p) => ({ ma: p.ma, muc_tieu: p.muc_tieu, loai: p.ai_cham_tran.loai, da_tieu_vnd: p.ai_cham_tran.da_tieu_vnd }));
+  return { hom_nay: tong, tran, phieu_cham_tran: ds };
+}
+// Kiểm quyền CEO và thân yêu cầu nâng trần; trả { loi: [status, câu] } hoặc { them_vnd, ly_do }
+function docYeuCauNangTran(b) {
+  if (chu(b.ai) !== 'CEO') return { loi: [403, 'Chỉ CEO được nâng trần chi phí AI.'] };
+  if (!Number.isInteger(b.them_vnd) || b.them_vnd <= 0) return { loi: [400, 'Số tiền thêm (them_vnd) phải là số nguyên đồng lớn hơn 0.'] };
+  if (!chu(b.ly_do)) return { loi: [400, 'Phải ghi lý do nâng trần.'] };
+  const c = AI_CFG();
+  if (c.loi) return { loi: [400, loiCauHinhAi(c.loi)] };
+  if (!c.cauHinh || !c.cauHinh.tran) return { loi: [400, 'Cơ cấu này không đặt trần chi phí AI (ai.json không có "tran").'] };
+  return { them_vnd: b.them_vnd, ly_do: chu(b.ly_do) };
+}
+async function nangTranNgay(req, res) {
+  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const y = docYeuCauNangTran(b);
+  if (y.loi) return send(res, y.loi[0], { error: y.loi[1] });
+  const luc = new Date().toISOString();
+  soChiPhi().nangTranNgay({ ngay: homNay(), them_vnd: y.them_vnd, ly_do: y.ly_do, ai: 'CEO', luc });
+  for (const p of tatCaPhieu()) {
+    if (phieuKhacCoCau(p) || !p.ai_cham_tran || p.ai_cham_tran.loai !== 'ngay') continue;
+    delete p.ai_cham_tran;
+    p.nhat_ky.push({ luc, ai: 'CEO', hanh_dong: 'CEO nâng trần chi phí ngày', ghi_chu: `Thêm ${hienVnd(y.them_vnd)}. Lý do: ${y.ly_do}`, quy_dinh: p.quy_dinh.join(', ') });
+    ghiPhieu(p);
+  }
+  send(res, 200, chiPhiTongHop());
+}
+async function nangTranPhieu(req, res, ma) {
+  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const y = docYeuCauNangTran(b);
+  if (y.loi) return send(res, y.loi[0], { error: y.loi[1] });
+  const p = docPhieu(ma);
+  if (!p) return send(res, 404, { error: 'Không tìm thấy phiếu ' + ma + '.' });
+  if (phieuKhacCoCau(p)) return send(res, 409, { error: `Phiếu ${ma} thuộc phòng "${p.phong}" không có trong cơ cấu ${toChuc().ten} đang chạy (CO_CAU). Mở bằng đúng cơ cấu đã tạo phiếu.` });
+  p.tran_them_vnd = (p.tran_them_vnd || 0) + y.them_vnd;
+  if (p.ai_cham_tran && p.ai_cham_tran.loai === 'phieu') delete p.ai_cham_tran; // cờ trần ngày giữ nguyên: nâng trần phiếu không gỡ được
+  p.nhat_ky.push({ luc: new Date().toISOString(), ai: 'CEO', hanh_dong: 'CEO cho phép thêm chi phí AI', ghi_chu: `Thêm ${hienVnd(y.them_vnd)} cho phiếu (tổng thêm ${hienVnd(p.tran_them_vnd)}). Lý do: ${y.ly_do}`, quy_dinh: p.quy_dinh.join(', ') });
+  ghiPhieu(p);
+  send(res, 200, kemChiSo(p));
 }
 
 async function aiLamPhieu(req, res, ma) {
@@ -688,19 +765,27 @@ async function aiLamPhieu(req, res, ma) {
   if (!['Mới', 'Đã nhận', 'Đang làm'].includes(p.trang_thai)) return send(res, 409, { error: `Phiếu đang ở trạng thái ${p.trang_thai}, AI không làm được.` });
   if ((p.muc_du_lieu || 'Vàng') === 'Đỏ') return send(res, 403, { error: 'Phiếu có Mức dữ liệu Đỏ: không gửi nội dung cho Claude. Người thật làm phiếu này.' });
   if (p.ai_dang_lam) return send(res, 409, { error: 'Chuyên viên AI đang làm phiếu này.' });
+  const cham = kiemTranAI(cauHinhAi.cauHinh, p); // lỗi đọc sổ → ném ra, 500, không gọi Claude
+  if (cham) { const cau = danhDauChamTran(p, cham); ghiPhieu(p); return send(res, 402, { error: cau }); }
+  delete p.ai_cham_tran;
   tuChuyen(p, 'nhan', p.nguoi_nhan, 'Tiếp nhận để AI làm');
-  const mucChon = mucChoPhieu(p);
+  const mucChon = mucChoPhieu(cauHinhAi.cauHinh, p);
   tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${mucChon.nhan}) bắt đầu làm, do ${ai} yêu cầu`);
   p.ai_dang_lam = new Date().toISOString(); delete p.ai_loi;
   ghiPhieu(p);
   send(res, 202, kemChiSo(p));
-  chayAI(cfg, v, ma, mucChon); // chạy nền; trang tự làm mới để thấy kết quả
+  chayAI(cfg, v, ma, mucChon, cauHinhAi.cauHinh); // chạy nền; trang tự làm mới để thấy kết quả
 }
 
-async function chayAI(cfg, v, ma, mucChon) {
+// cauHinh: ai.json đã đọc ở lúc kiểm trần (null nếu cơ cấu không có ai.json): dùng cùng bản này để ghi sổ.
+async function chayAI(cfg, v, ma, mucChon, cauHinh) {
   const p0 = docPhieu(ma);
-  let r, loi;
+  let r, loi, loiSo;
   try { r = await goiClaude(heThongChuyenVien(cfg, v), noiDungPhieu(p0), mucChon.muc ? { model: mucChon.model, effort: mucChon.effort } : undefined); } catch (e) { loi = e.message; }
+  if (r) { // tiền đã tiêu: ghi sổ ngay, trước mọi bước khác
+    try { ghiSoChiPhi(cauHinh, { loai: 'lam_phieu', ma_phieu: ma, muc: mucChon.muc, model: r.model, effort: mucChon.effort, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); }
+    catch (e) { loiSo = e.message; console.error('Không ghi được sổ chi phí AI:', e.message); }
+  }
   const p = docPhieu(ma) || p0; // đọc lại vì phiếu có thể đã đổi trong lúc chờ
   delete p.ai_dang_lam;
   const now = new Date().toISOString();
@@ -716,7 +801,7 @@ async function chayAI(cfg, v, ma, mucChon) {
     '## Việc người thật phải làm', ...(kq.viec_can_nguoi.length ? kq.viec_can_nguoi.map((x) => '- ' + x) : ['- Không có']), '',
     '## Câu hỏi cần trả lời', ...(kq.cau_hoi.length ? kq.cau_hoi.map((x) => '- ' + x) : ['- Không có'])].join('\n');
   fs.writeFileSync(path.join(KQ_DIR, p.ma + '.md'), md, 'utf8');
-  const ghi = `Claude: ${r.usage.vao} token vào, ${r.usage.ra} token ra, ≈ ${r.chi_phi_usd} USD`;
+  const ghi = `Claude: ${r.usage.vao} token vào, ${r.usage.ra} token ra, ≈ ${r.chi_phi_usd} USD` + (loiSo ? ` · CẢNH BÁO: không ghi được sổ chi phí (${loiSo})` : '');
   if (p.trang_thai !== 'Đang làm') {
     p.nhat_ky.push({ luc: now, ai: p.nguoi_nhan, hanh_dong: 'AI xong nhưng phiếu đã đổi trạng thái', ghi_chu: ghi, quy_dinh: p.quy_dinh.join(', ') });
     ghiPhieu(p); return;
@@ -939,6 +1024,9 @@ async function goiYGiaoViec(req, res) {
   if (!process.env.ANTHROPIC_API_KEY || mucDL === 'Đỏ' || cauHinhAi.loi) {
     return send(res, 200, { nguon: 'mau', ly_do: mucDL === 'Đỏ' ? 'Mức dữ liệu Đỏ: không gửi cho Claude, gợi ý theo mẫu.' : !process.env.ANTHROPIC_API_KEY ? 'Chưa có khoá Claude: gợi ý theo thẻ vị trí của chuyên viên phù hợp.' : loiCauHinhAi(cauHinhAi.loi) + ' Gợi ý theo mẫu.', goi_y: mau });
   }
+  let cham = null;
+  try { cham = kiemTranAI(cauHinhAi.cauHinh, null); } catch (e) { return send(res, 200, { nguon: 'mau', ly_do: 'Không đọc được sổ chi phí (' + e.message + '), không gọi Claude. Gợi ý theo mẫu.', goi_y: mau }); }
+  if (cham) return send(res, 200, { nguon: 'mau', ly_do: cauChamTran(cham) + ' Gợi ý theo mẫu.', goi_y: mau });
   const top = xh[0] && xh[0].diem > 0 ? xh[0] : null;
   const v = top && laChuyenVienAI(cfg, top.chuyen_vien.ma);
   const system = [
@@ -962,6 +1050,7 @@ async function goiYGiaoViec(req, res) {
   ].filter(Boolean).join('\n');
   try {
     const r = await goiClaude(system, [{ type: 'text', text: user }], { schema: SCHEMA_GOI_Y, effort: 'medium', max_tokens: 6000, cho_phut: 3, ...(cauHinhAi.cauHinh ? { model: mucGoiY(cauHinhAi.cauHinh).model, effort: mucGoiY(cauHinhAi.cauHinh).effort } : {}) });
+    try { const m = cauHinhAi.cauHinh && mucGoiY(cauHinhAi.cauHinh); ghiSoChiPhi(cauHinhAi.cauHinh, { loai: 'goi_y', muc: m ? m.muc : null, model: r.model, effort: m ? m.effort : null, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); } catch (e) { console.error('Không ghi được sổ chi phí AI:', e.message); }
     const g = r.kq;
     if (g.cong !== 'Không có' && !cfg.cong_ceo.includes(g.cong)) g.cong = 'Không có';
     send(res, 200, { nguon: 'claude', model: r.model, chi_phi_usd: r.chi_phi_usd, goi_y: g });
@@ -1018,10 +1107,17 @@ function batDauAI(cfg, dsMa, ai) {
       p.nhat_ky.push({ luc: new Date().toISOString(), ai: p.nguoi_nhan, hanh_dong: 'AI không chạy', ghi_chu: loiCauHinhAi(cauHinhAi.loi), quy_dinh: p.quy_dinh.join(', ') });
       ghiPhieu(p); continue;
     }
-    const mucChon = mucChoPhieu(p);
+    let cham;
+    try { cham = kiemTranAI(cauHinhAi.cauHinh, p); } catch (e) { // không đọc được sổ: không gọi Claude (đóng khi lỗi)
+      p.nhat_ky.push({ luc: new Date().toISOString(), ai: p.nguoi_nhan, hanh_dong: 'AI không chạy', ghi_chu: 'Không đọc được sổ chi phí: ' + e.message, quy_dinh: p.quy_dinh.join(', ') });
+      ghiPhieu(p); continue;
+    }
+    if (cham) { danhDauChamTran(p, cham); ghiPhieu(p); continue; }
+    delete p.ai_cham_tran;
+    const mucChon = mucChoPhieu(cauHinhAi.cauHinh, p);
     tuChuyen(p, 'nhan', p.nguoi_nhan); tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${mucChon.nhan}) bắt đầu làm, do ${ai} yêu cầu`);
     p.ai_dang_lam = new Date().toISOString(); ghiPhieu(p);
-    chayAI(cfg, v, ma, mucChon); chay.push(ma);
+    chayAI(cfg, v, ma, mucChon, cauHinhAi.cauHinh); chay.push(ma);
   }
   return chay;
 }
@@ -1229,6 +1325,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && mNg) return await ngungPhieu(req, res, mNg[1]);
     const mAi = /^\/api\/phieu\/(PH-\d{4,})\/ai-lam$/.exec(u);
     if (req.method === 'POST' && mAi) return await aiLamPhieu(req, res, mAi[1]);
+    const mAiTran = /^\/api\/phieu\/(PH-\d{4,})\/ai-tran$/.exec(u);
+    if (req.method === 'POST' && mAiTran) return await nangTranPhieu(req, res, mAiTran[1]);
+    if (req.method === 'GET' && u === '/api/ai/chi-phi') return send(res, 200, chiPhiTongHop());
+    if (req.method === 'POST' && u === '/api/ai/tran/ngay') return await nangTranNgay(req, res);
     if (req.method === 'GET' && u === '/api/ai') return send(res, 200, ttKhoa());
     if (req.method === 'GET' && u === '/api/tai-khoan') return send(res, 200, taiKhoan());
     if (req.method === 'POST' && u === '/api/ai/khoa') return await ganKhoa(req, res);
