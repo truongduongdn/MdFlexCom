@@ -25,3 +25,30 @@ test('trang Buong dieu hanh', async (t) => {
     assert.match((await s.goi('/')).text, /href="\/dieu-hanh\.html"/);
   });
 });
+
+test('trang AI dot 1: muc AI, chi phi, quy dinh', async (t) => {
+  const s = await khoiDong({ coCau: 'vien-gut' });
+  t.after(() => s.dung());
+  const hopLe = (html) => { const ds = kichBan(html); assert.ok(ds.length >= 1); for (const k of ds) assert.doesNotThrow(() => new AsyncFunction(k)); };
+
+  await t.test('giao-viec co o Muc AI', async () => {
+    const r = await s.goi('/giao-viec.html');
+    assert.equal(r.status, 200);
+    assert.ok(r.text.includes('id="muc_ai"'));
+    assert.ok(r.text.includes('muc_ai'));
+    hopLe(r.text);
+  });
+
+  await t.test('ceo co the chi phi va quy dinh', async () => {
+    const r = await s.goi('/ceo.html');
+    for (const api of ['/api/ai/chi-phi', '/api/ai/tran/ngay', '/ai-tran', '/api/quy-dinh']) assert.ok(r.text.includes(api), 'thiếu ' + api);
+    hopLe(r.text);
+  });
+
+  await t.test('phong hien cham tran', async () => {
+    const r = await s.goi('/phong.html');
+    assert.ok(r.text.includes('ai_cham_tran'));
+    assert.ok(r.text.includes('quy_dinh_da_nap'));
+    hopLe(r.text);
+  });
+});

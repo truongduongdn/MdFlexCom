@@ -107,6 +107,33 @@ $env:CO_CAU = "vien-gut"; node server.js     # hoặc bấm đúp van-hanh\chay-
 - Dữ liệu phiếu vẫn ở `data/` chung. Phiếu thuộc phòng không có trong cơ cấu đang chạy vẫn hiện (nhãn "Chung") nhưng mọi thao tác bị chặn (409).
 - Tab Thành lập và kế hoạch mốc G0–G3 là nội dung riêng của MdFlex, chỉ hiện khi chạy MdFlex.
 
+## Mức AI, chi phí và quy định
+
+Áp dụng cho cơ cấu có `config/co-cau/<tên>/ai.json` (Viện Gút). MdFlex không có `ai.json` nên giữ nguyên một model cố định, không ghi sổ chi phí, không nạp quy định.
+
+**Cấu hình `ai.json`**
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `muc` | Các mức AI: mã → `{ ten, model, effort }` (Nhanh, Chuẩn, Sâu) |
+| `thu_tu` | Thứ tự mức từ nhẹ đến nặng; phiếu bị trả lại thì lên một bậc |
+| `mac_dinh` | Mức dùng khi phiếu, vị trí, phòng không chỉ định |
+| `goi_y_giao_viec` | Mức dùng cho nút "Gợi ý từ AI" ở trang Giao việc |
+| `theo_phong`, `theo_vi_tri` | Ghi đè mức theo mã phòng hoặc mã vị trí |
+| `ty_gia_vnd` | Tỷ giá đổi USD sang đồng để tính chi phí |
+| `tran` | `ngay_vnd`: trần cả ngày; `phieu_vnd`: trần mỗi phiếu (Quy chế phòng có thể đặt trần phiếu riêng). Bỏ trường này thì không đặt trần |
+
+Trang Giao việc có ô "Mức AI" (mặc định "Tự động"); Bảng CEO có thẻ "AI hôm nay" và thẻ "Quy định nạp cho agent". Hai thẻ và ô Mức AI chỉ hiện khi cơ cấu có `ai.json` hợp lệ; ai.json lỗi thì trang Giao việc báo lỗi cấu hình.
+
+**Ban hành quy định.** Quy định nằm ở `config/co-cau/<tên>/quy-dinh/*.md`. Chỉ quy định có `trang_thai: Hiệu lực` được nạp cho agent. Để ban hành: đổi `trang_thai` từ `Nháp` sang `Hiệu lực` và điền `ngay_hieu_luc`. `HC.md` (Hiến chương chung) được giao ở trạng thái **Nháp**; một số dòng trong đó là câu chữ mới, ngoài những gì đặc tả đã nêu, nên CEO cần đọc và kiểm lại trước khi chuyển sang Hiệu lực.
+
+**Sổ chi phí.** Mỗi lần gọi Claude được ghi một dòng vào `data/chi-phi/` (không commit). Bảng CEO cộng theo ngày giờ Việt Nam. Chạm trần ngày hoặc trần phiếu thì lần gọi bị chặn; CEO nâng trần hôm nay hoặc cho phép thêm cho một phiếu, kèm lý do, và việc này ghi vào nhật ký phiếu.
+
+**Lưu ý**
+- Trần có thể bị vượt nhẹ khi nhiều lần gọi chạy cùng lúc, vì chi phí chỉ biết sau khi Claude trả lời.
+- Giá model Haiku trong bảng giá tính cho yêu cầu dưới 100.000 token; yêu cầu lớn hơn có thể bị tính thấp hơn thực tế.
+- Trước khi dùng thật, chạy thử một phiếu Mức dữ liệu Xanh ở mức Nhanh với khoá thật, rồi đối chiếu chi phí trong sổ với bảng điều khiển của Anthropic.
+
 ## Thiết kế AI hoạt động thế nào
 
 1. Trình duyệt gửi `POST /api/thiet-ke` với vùng giao diện và mô tả yêu cầu.
@@ -163,7 +190,10 @@ Hạn chế: chưa có đăng nhập — "vai đang thao tác" chọn trên tran
 | `POST /api/phieu/PH-0001/ai-lam` | `{ ai }` — Claude làm phiếu (chạy nền, trả 202) |
 | `POST /api/phieu/PH-0001/ngung` | `{ ai, ly_do, phong[]?, ai_lam_ngay? }` — ngừng nhánh vì sai bộ phận, định tuyến lại phiếu gốc |
 | `POST /api/giao-viec/goi-y` | `{ muc_tieu, dau_vao, dau_ra, tieu_chi[], tep[], muc_du_lieu }` → `{ nguon: claude\|mau, goi_y }` |
-| `GET /api/ai` | Có khoá Claude hay chưa, model, effort |
+| `GET /api/ai` | Có khoá Claude hay chưa, model, effort; `muc`, `mac_dinh`, `ty_gia_vnd`, `loi_cau_hinh` (null khi không có `ai.json`) |
+| `GET /api/ai/chi-phi` | `{ hom_nay, tran, phieu_cham_tran }` — chi phí hôm nay và các phiếu chạm trần |
+| `POST /api/ai/tran/ngay` · `POST /api/phieu/PH-0001/ai-tran` | `{ ai: "CEO", them_vnd, ly_do }` — CEO nâng trần ngày hoặc cho phép thêm cho một phiếu |
+| `GET /api/quy-dinh` | Mỗi phòng một dòng: Hiệu lực / Nháp / Thiếu, phiên bản, cảnh báo |
 | `POST /api/tep` | `{ ten, du_lieu (base64) }` → `{ id, ten, kich_thuoc, doc_duoc, van_ban }` |
 | `GET /api/tep/<id>/<tên>` | Tải tệp đính kèm |
 | `POST /api/giao-viec/xem-truoc` | Xếp hạng phòng và chuyên viên theo nội dung, kèm từ khoá khớp |

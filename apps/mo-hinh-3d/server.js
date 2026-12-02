@@ -532,7 +532,7 @@ const ttKhoa = () => {
   const k = process.env.ANTHROPIC_API_KEY || '';
   const { cauHinh, loi } = AI_CFG();
   return { coKhoa: !!k, nguon: k ? khoaNguon : null, duoi: k ? '…' + k.slice(-4) : null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT,
-    muc: cauHinh ? danhSachMuc(cauHinh) : null, mac_dinh: cauHinh ? cauHinh.mac_dinh : null, loi_cau_hinh: loi };
+    muc: cauHinh ? danhSachMuc(cauHinh) : null, mac_dinh: cauHinh ? cauHinh.mac_dinh : null, ty_gia_vnd: cauHinh ? cauHinh.ty_gia_vnd : null, loi_cau_hinh: loi };
 };
 // Chặn trang web khác gọi vào máy chủ cục bộ (CSRF, DNS rebinding): chỉ nhận Host/Origin là máy này.
 const cungMay = (req) => {

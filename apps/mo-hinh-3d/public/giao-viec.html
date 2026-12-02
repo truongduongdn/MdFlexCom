@@ -202,6 +202,8 @@ section.list h2{font-size:22px;margin:0 0 4px}
           <select id="muc_du_lieu"><option value="Xanh">Xanh · công khai</option><option value="Vàng" selected>Vàng · nội bộ</option><option value="Đỏ">Đỏ · nhạy cảm, không gửi cho AI bên ngoài</option></select></label>
         <div class="field"><span>Chuyên viên AI</span>
           <label class="chip" style="border-radius:8px"><input type="checkbox" id="ai_lam_ngay"><span id="aiNote">Cho Claude làm ngay sau khi giao</span></label></div>
+        <label class="field" id="mucAiBox" hidden><span>Mức AI</span>
+          <select id="muc_ai"><option value="">Tự động</option></select></label>
       </div>
 
       <div class="field"><span>Phòng phụ trách</span>
@@ -261,11 +263,17 @@ function veAI(){
   const cb=$("#ai_lam_ngay");
   if(AI.coKhoa){ cb.disabled=false; if($("#muc_du_lieu").value!=="Đỏ") cb.checked=true; $("#aiNote").textContent=`Cho Claude (${AI.model}) làm ngay sau khi giao`; }
   else { cb.checked=false; cb.disabled=true; $("#aiNote").textContent="Chưa có khoá Claude; chuyên viên AI chỉ nhận phiếu"; }
+  const mb=$("#mucAiBox"), ms=$("#muc_ai"), cu=ms.value;
+  if(Array.isArray(AI.muc)&&AI.muc.length){
+    ms.innerHTML='<option value="">Tự động</option>'+AI.muc.map(m=>`<option value="${esc(m.ma)}">${esc(m.ten)} · ${esc(m.model)}</option>`).join("");
+    if(cu) ms.value=cu; mb.hidden=false;
+  } else { mb.hidden=true; ms.value=""; }
   const st=$("#kState");
   st.classList.toggle("on",!!AI.coKhoa);
   st.querySelector("span").textContent=AI.coKhoa
-    ? `Đã gắn khoá ${AI.duoi||""} · ${AI.nguon==="giao-dien"?"nhập trên trang":"từ biến môi trường"} · ${AI.model}`
+    ? `Đã gắn khoá ${AI.duoi||""} · ${AI.nguon==="giao-dien"?"nhập trên trang":"từ biến môi trường"} · ${AI.muc&&AI.mac_dinh?"mức mặc định "+((AI.muc.find(m=>m.ma===AI.mac_dinh)||{}).ten||AI.mac_dinh):AI.model}`
     : "Chưa có khoá — chuyên viên AI chưa tự làm phiếu";
+  if(AI.loi_cau_hinh){ st.querySelector("span").textContent+=" · Lỗi cấu hình AI: "+AI.loi_cau_hinh; }
   $("#kGo").hidden=AI.nguon!=="giao-dien";
   $("#kGan").textContent=AI.coKhoa?"Thay khoá":"Gắn khoá";
 }
@@ -413,6 +421,7 @@ $("#form").addEventListener("submit",async e=>{
   const han=$("#han").value;
   const body={...d, dau_vao:d.dau_vao.trim()||"Không có", uu_tien:S.uu, cong:$("#cong").value, phong:chonPhong(), han:han?new Date(han).toISOString():"",
     muc_du_lieu:$("#muc_du_lieu").value, ai_lam_ngay:$("#ai_lam_ngay").checked};
+  if(!$("#mucAiBox").hidden&&$("#muc_ai").value) body.muc_ai=$("#muc_ai").value;
   $("#send").disabled=true;
   try{
     const r=await api("/api/giao-viec",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});

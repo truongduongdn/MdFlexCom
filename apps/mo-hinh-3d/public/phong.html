@@ -487,14 +487,22 @@ function khoiPhanHoi(x){
     <label class="field"><span>Nội dung (tối đa 2000 ký tự)</span><textarea id="phNoiDung" maxlength="2000"></textarea></label>
     <div class="actions"><button class="btn primary" data-phan-hoi="${esc(x.ma)}">Gửi phản hồi</button></div></div>`;
 }
+// Trần ngày cũ (không phải hôm nay, giờ UTC+7) đã hết hạn; trần phiếu không hết hạn
+function hetHanChamTran(c){
+  if(c.loai!=="ngay"||!c.luc) return false;
+  const ngay=t=>new Date(Date.parse(t)+7*3600e3).toISOString().slice(0,10);
+  return ngay(c.luc)!==ngay(new Date().toISOString());
+}
 function khoiAI(x){
   if(!CV_AI.has(x.nguoi_nhan)) return "";
   const k=x.ket_qua_ai, dl=x.muc_du_lieu||"Vàng";
   const coThe=["Mới","Đã nhận","Đang làm"].includes(x.trang_thai)&&!x.ai_dang_lam;
   let h=`<h3>Chuyên viên AI · Claude</h3>`;
   if(x.ai_dang_lam) h+=`<div class="box"><b>Claude đang làm phiếu…</b><p class="note">Bắt đầu ${new Date(x.ai_dang_lam).toLocaleTimeString("vi-VN")}. Trang tự cập nhật khi xong (thường 1–3 phút).</p></div>`;
+  if(x.ai_cham_tran&&hetHanChamTran(x.ai_cham_tran)===false) h+=`<div class="box" style="border-color:var(--warn)"><b>Phiếu chạm trần chi phí AI</b><p>${x.ai_cham_tran.loai==="ngay"?"Đã chạm trần chi phí AI trong ngày":"Đã chạm trần chi phí AI của phiếu"} (đã tiêu ${Math.round(x.ai_cham_tran.da_tieu_vnd||0).toLocaleString("vi-VN")} đ${x.ai_cham_tran.tran_vnd?" / trần "+Math.round(x.ai_cham_tran.tran_vnd).toLocaleString("vi-VN")+" đ":""}). CEO cần cho phép thêm ở Bảng CEO thì AI mới làm tiếp.</p></div>`;
   if(x.ai_loi) h+=`<div class="box" style="border-color:var(--err)"><b>Lần chạy gần nhất lỗi</b><p>${esc(x.ai_loi)}</p></div>`;
-  if(k) h+=`<div class="box"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge">Bản nháp của AI</span><span class="note mono">${esc(k.model)} · ${k.usage.vao}/${k.usage.ra} token · ≈ ${k.chi_phi_usd} USD</span></div>
+  if(k) h+=`<div class="box"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge">Bản nháp của AI</span><span class="note mono">${k.muc?esc(k.muc)+" · ":""}${esc(k.model)}${k.effort?" · "+esc(k.effort):""} · ${k.usage.vao}/${k.usage.ra} token · ≈ ${k.chi_phi_usd} USD${AI.ty_gia_vnd?" ≈ "+Math.round(k.chi_phi_usd*AI.ty_gia_vnd).toLocaleString("vi-VN")+" đ":""}</span></div>
+    ${Array.isArray(k.quy_dinh_da_nap)&&k.quy_dinh_da_nap.length?`<p class="note">Quy định đã nạp: ${k.quy_dinh_da_nap.map(esc).join(", ")}</p>`:`<p class="note">Quy định đã nạp: Không có</p>`}
     <p style="margin-top:8px"><b>${esc(k.tom_tat)}</b></p>
     <details open><summary>Kết quả</summary><div class="kq-ai" style="white-space:pre-wrap;margin-top:8px;max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)">${esc(k.ket_qua)}</div></details>
     <details><summary>AI tự đánh giá tiêu chí</summary><ul class="list">${k.tieu_chi.map(t=>`<li>${t.dat?"Đạt":"Chưa đạt"} · ${esc(t.noi_dung)}<br><span class="note">${esc(t.bang_chung)}</span></li>`).join("")}</ul></details>

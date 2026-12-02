@@ -80,6 +80,13 @@ td.err{color:var(--err);font-weight:600} td.warn{color:var(--warn);font-weight:6
 .queue h3{margin:4px 0;font-size:16px}
 .queue textarea{width:100%;min-height:40px;border:1px solid var(--line);border-radius:var(--r-btn);background:var(--bg);padding:8px;margin-top:8px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ok)} .bar.warn i{background:var(--warn)} .bar.err i{background:var(--err)}
+.big{font-family:var(--f-mono);font-size:20px;font-weight:600}
+.nhap{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:8px}
+.nhap label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--quiet)}
+.nhap input{min-height:40px;border:1px solid var(--line);border-radius:var(--r-btn);background:var(--bg);color:var(--ink);padding:8px;font:inherit}
+.loi{font-size:12px;color:var(--err);margin:4px 0 0}
 .empty{font-size:12px;color:var(--quiet)}
 pre.brief{white-space:pre-wrap;font-family:var(--f-mono);font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-btn);padding:12px 16px;margin:0}
 a.lnk{color:var(--accent)}
@@ -111,6 +118,15 @@ a.lnk{color:var(--accent)}
       <h2 id="hQ">Việc chờ CEO quyết</h2>
       <p class="sub">Việc CEO đã giao đang chờ nghiệm thu; phiếu chạm cổng duyệt (đăng công khai, gửi ra ngoài, chi tiền, xoá dữ liệu gốc, đổi quy định/quyền) hoặc bị trả lại quá 2 lần. Thao tác ở đây ghi nhật ký với vai CEO.</p>
       <ul class="queue" id="queue"></ul>
+    </section>
+    <section class="panel" id="aiCard" aria-labelledby="hA" hidden>
+      <h2 id="hA">AI hôm nay</h2>
+      <div id="aiBody"></div>
+    </section>
+    <section class="panel" id="qdCard" aria-labelledby="hQD" hidden>
+      <h2 id="hQD">Quy định nạp cho agent</h2>
+      <p class="sub">Chỉ quy định ở trạng thái Hiệu lực mới được nạp cho agent.</p>
+      <div id="qdBody"></div>
     </section>
     <section class="panel full" aria-labelledby="hV">
       <h2 id="hV">Khối lượng theo phòng</h2>
@@ -169,7 +185,49 @@ let L=[];
 async function tai(){
   try{ L=await api("/api/phieu"); }catch(e){ toast(e.message,true); return; }
   $("#updated").textContent="Số liệu lấy từ nhật ký phiếu · cập nhật "+new Date().toLocaleTimeString("vi-VN");
-  ve();
+  ve(); taiAI();
+}
+const vnd=n=>Math.round(n||0).toLocaleString("vi-VN")+" đ";
+let NHAP=null; // "ngay" hoặc mã phiếu đang mở ô nhập
+async function taiAI(){
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#aiCard")) return;
+  let cp=null, qd=null;
+  try{ cp=await api("/api/ai/chi-phi"); }catch(_){}
+  try{ qd=await api("/api/quy-dinh"); }catch(_){}
+  veChiPhi(cp); veQuyDinh(qd);
+}
+function oNhap(kieu){
+  return `<div class="nhap" data-nhap="${esc(kieu)}"><label>Số tiền thêm (đồng)<input type="number" min="1" step="1000" inputmode="numeric" data-f="them"></label>
+    <label>Lý do<input type="text" data-f="ly" placeholder="Bắt buộc"></label>
+    <button type="button" class="btn primary small" data-gui="${esc(kieu)}">Xác nhận</button><button type="button" class="btn small" data-dong="1">Đóng</button></div><p class="loi" role="alert" data-loi="${esc(kieu)}"></p>`;
+}
+function veChiPhi(cp){
+  const th=$("#aiCard");
+  if(!cp||!cp.tran){ th.hidden=true; return; }
+  const t=cp.tran, tran=t.ngay_vnd+(t.them_vnd||0), da=cp.hom_nay.vnd||0, ty=tran?Math.min(100,Math.round(da/tran*100)):100;
+  const mau=da>=tran?"err":ty>=80?"warn":"";
+  const ds=cp.phieu_cham_tran||[];
+  $("#aiBody").innerHTML=`<p class="big">${vnd(da)} / ${vnd(tran)}</p>
+    <div class="bar ${mau}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${ty}" aria-label="Chi phí AI hôm nay"><i style="width:${ty}%"></i></div>
+    <p class="sub">${ty}% trần ngày · ${cp.hom_nay.so_lan||0} lần gọi${t.them_vnd?` · đã nâng thêm ${vnd(t.them_vnd)}`:""} · trần phiếu ${vnd(t.phieu_vnd)}</p>
+    <div class="actions" style="margin-top:0"><button type="button" class="btn small" data-mo="ngay">Nâng trần hôm nay</button></div>
+    ${NHAP==="ngay"?oNhap("ngay"):""}
+    <h3 style="font-size:14px;margin:12px 0 4px">Phiếu chạm trần</h3>
+    ${ds.length?`<ul class="queue">${ds.map(x=>`<li><div>${lnk(x)} <span class="tag warn">${x.loai==="ngay"?"Trần ngày":"Trần phiếu"}</span> · ${vnd(x.da_tieu_vnd)}</div>
+      <div>${esc(x.muc_tieu)}</div>
+      ${x.loai==="phieu"?`<div class="actions"><button type="button" class="btn small" data-mo="${esc(x.ma)}">Cho phép thêm</button></div>${NHAP===x.ma?oNhap(x.ma):""}`:`<p class="sub" style="margin:4px 0 0">Nâng trần hôm nay để chạy tiếp.</p>`}</li>`).join("")}</ul>`:`<p class="empty">Không có phiếu nào chạm trần.</p>`}`;
+  th.hidden=false;
+}
+function veQuyDinh(qd){
+  const th=$("#qdCard");
+  if(!qd||!Array.isArray(qd.dong)){ th.hidden=true; return; }
+  const kq=qd.dong.map(d=>{
+    const ttr=d.trang_thai==="Thiếu"?"Thiếu":d.trang_thai+(d.phien_ban?" "+d.phien_ban:"");
+    const cb=d.canh_bao?` <span class="tag warn" title="${esc(d.canh_bao)}">⚠ ${esc(d.canh_bao)}</span>`:"";
+    return `<tr><td>${esc(d.ten)}</td><td class="${d.trang_thai==="Hiệu lực"?"":"warn"}">${esc(ttr)}${d.ngay_hieu_luc&&d.ngay_hieu_luc!=="Không có"?` <span class="empty">từ ${esc(d.ngay_hieu_luc)}</span>`:""}${cb}</td></tr>`;
+  });
+  $("#qdBody").innerHTML=((qd.loi||[]).map(l=>`<p class="loi">${esc(l.tep)}: ${esc(l.loi)}</p>`).join(""))+`<table><tbody>${kq.join("")}</tbody></table>`;
+  th.hidden=false;
 }
 function ve(){
   const now=Date.now(), mo=L.filter(x=>x.trang_thai!=="Xong"), xong=L.filter(x=>x.trang_thai==="Xong");
@@ -257,11 +315,26 @@ $("#queue").addEventListener("click",async e=>{
     toast(`${ma}: ${/duyet|nghiem_thu/.test(b.dataset.hd)?"đã duyệt":"đã trả lại"}`); await tai(); }
   catch(err){ toast(err.message,true); b.disabled=false; }
 });
+$("#aiCard").addEventListener("click",async e=>{
+  const mo=e.target.closest("[data-mo]"), dg=e.target.closest("[data-dong]"), gui=e.target.closest("[data-gui]");
+  if(mo){ NHAP=mo.dataset.mo; await taiAI(); const f=document.querySelector("#aiCard [data-f=them]"); if(f) f.focus(); return; }
+  if(dg){ NHAP=null; await taiAI(); return; }
+  if(!gui) return;
+  const kieu=gui.dataset.gui, kh=gui.closest("[data-nhap]"), loi=document.querySelector(`[data-loi="${CSS.escape(kieu)}"]`);
+  const them=Number(kh.querySelector("[data-f=them]").value), ly=kh.querySelector("[data-f=ly]").value.trim();
+  if(!Number.isInteger(them)||them<=0){ loi.textContent="Số tiền thêm phải là số nguyên đồng lớn hơn 0."; return; }
+  if(!ly){ loi.textContent="Phải ghi lý do."; return; }
+  gui.disabled=true; loi.textContent="";
+  try{
+    await api(kieu==="ngay"?"/api/ai/tran/ngay":`/api/phieu/${kieu}/ai-tran`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ai:"CEO",them_vnd:them,ly_do:ly})});
+    NHAP=null; toast(kieu==="ngay"?"Đã nâng trần hôm nay":`${kieu}: đã cho phép thêm`); document.activeElement.blur(); await taiAI();
+  }catch(err){ loi.textContent=err.message; gui.disabled=false; }
+});
 $("#copyBrief").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText($("#brief").textContent); toast("Đã sao chép bản tin"); }catch(_){ toast("Trình duyệt không cho sao chép; hãy bôi đen và sao chép tay",true); } });
 
 await tai();
 // Không làm mới khi CEO đang gõ lý do
-setInterval(()=>{ if(!document.activeElement||!document.activeElement.matches("textarea")) tai(); },30000);
+setInterval(()=>{ if(!document.activeElement||!document.activeElement.matches("textarea,input")) tai(); },30000);
 })();
 </script>
 </body>
