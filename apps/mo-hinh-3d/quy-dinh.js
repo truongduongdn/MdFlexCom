@@ -36,12 +36,20 @@ function docQuyDinh(dir) {
     const thieu = ['ma', 'phien_ban', 'ap_dung', 'trang_thai'].filter((k) => !kv[k]);
     if (thieu.length) { loi.push({ tep, loi: 'Thiếu trường: ' + thieu.join(', ') + '.' }); continue; }
     if (!TRANG_THAI.includes(kv.trang_thai)) { loi.push({ tep, loi: `trang_thai "${kv.trang_thai}" không hợp lệ (Nháp, Hiệu lực hoặc Hết hiệu lực).` }); continue; }
-    const tran = kv.tran_phieu_vnd === undefined || kv.tran_phieu_vnd === '' ? NaN : Number(kv.tran_phieu_vnd.replace(/[.,_\s]/g, ''));
+    let tran = null;
+    const tv = kv.tran_phieu_vnd;
+    if (tv) {
+      if (!/^(\d+|\d{1,3}([.,\s]\d{3})+)$/.test(tv)) {
+        loi.push({ tep, loi: `tran_phieu_vnd "${tv}" sai dạng: chỉ nhận số nguyên không âm, có thể ngăn nghìn bằng dấu chấm, phẩy hoặc cách (ví dụ 80000 hoặc 80.000).` });
+        continue;
+      }
+      tran = Number(tv.replace(/\D/g, ''));
+    }
     const h1 = /^# +(.+?)\s*$/m.exec(p.noi_dung);
     ds.push({
       tep, ma: kv.ma, phien_ban: kv.phien_ban, ap_dung: kv.ap_dung, trang_thai: kv.trang_thai,
       nguoi_duyet: kv.nguoi_duyet || '', ngay_hieu_luc: kv.ngay_hieu_luc || '', muc_du_lieu: kv.muc_du_lieu || '',
-      tran_phieu_vnd: isFinite(tran) ? tran : null,
+      tran_phieu_vnd: tran,
       tieu_de: h1 ? h1[1] : kv.ma, noi_dung: p.noi_dung,
     });
   }

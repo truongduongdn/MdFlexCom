@@ -92,3 +92,16 @@ test('tomTat', () => {
   assert.equal(r.dong[2].trang_thai, 'Thiếu');
   assert.deepEqual(r.loi, []);
 });
+
+test('tran_phieu_vnd: chap nhan dau phan cach nghin, sai dang vao loi', () => {
+  const d = tam();
+  ghi(d, 'ok.md', tep({ ma: 'OK', ap: 'a', tt: 'Hiệu lực', tran: '80.000' }));
+  ghi(d, 'ok2.md', tep({ ma: 'OK2', ap: 'b', tt: 'Hiệu lực', tran: '1,250,000' }));
+  ghi(d, 'k.md', tep({ ma: 'K', ap: 'c', tt: 'Hiệu lực', tran: '80k' }));
+  ghi(d, 'p.md', tep({ ma: 'P', ap: 'd', tt: 'Hiệu lực', tran: '1,5' }));
+  ghi(d, 'q.md', tep({ ma: 'Q', ap: 'e', tt: 'Hiệu lực', tran: '80000.5' }));
+  const { ds, loi } = docQuyDinh(d);
+  assert.deepEqual(ds.map((q) => [q.ma, q.tran_phieu_vnd]), [['OK', 80000], ['OK2', 1250000]]);
+  assert.deepEqual(loi.map((l) => l.tep).sort(), ['k.md', 'p.md', 'q.md']);
+  for (const l of loi) assert.match(l.loi, /tran_phieu_vnd/);
+});
