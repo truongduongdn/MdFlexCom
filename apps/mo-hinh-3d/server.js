@@ -5,6 +5,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd } = require('./ai-cau-hinh');
 
 const PORT = Number(process.env.PORT) || 3200;
 const HOST = '127.0.0.1';
@@ -30,6 +31,8 @@ const LA_MDFLEX = CO_CAU === 'mdflex';
 const CO_CAU_DIR = LA_MDFLEX ? CONFIG_DIR : path.join(CONFIG_DIR, 'co-cau', CO_CAU);
 const PHONG_FILE = path.join(CO_CAU_DIR, 'phong.json');
 if (!fs.existsSync(PHONG_FILE)) { console.error(`Không thấy ${path.relative(ROOT, PHONG_FILE)} cho CO_CAU=${CO_CAU}. Các cơ cấu có sẵn: mdflex (để trống), ${fs.existsSync(path.join(CONFIG_DIR, 'co-cau')) ? fs.readdirSync(path.join(CONFIG_DIR, 'co-cau')).join(', ') : ''}`); process.exit(1); }
+// Cấu hình mức AI của cơ cấu (ai.json), đọc mỗi lần gọi để sửa tệp là có hiệu lực ngay. Không có tệp → { cauHinh: null, loi: null } (MdFlex giữ cách cũ).
+const AI_CFG = () => docCauHinhAi(CO_CAU_DIR);
 const canvas = () => readJson(path.join(CO_CAU_DIR, 'canvas.json'), null);
 // Tên và lời giới thiệu tổ chức dùng trong giao diện và lời dặn gửi Claude. MdFlex giữ nguyên câu cũ.
 function toChuc(cfg) {
@@ -307,6 +310,8 @@ function taoPhieuTuDuLieu(cfg, db, b, ai) {
   if (cong !== 'Không có' && !cfg.cong_ceo.includes(cong)) loi.push('Cổng CEO không hợp lệ.');
   const mucDL = chu(b.muc_du_lieu) || 'Vàng';
   if (!MUC_DL.includes(mucDL)) loi.push('Mức dữ liệu chỉ nhận Xanh, Vàng hoặc Đỏ.');
+  const mucAi = chu(b.muc_ai);
+  if (mucAi) { const c = AI_CFG().cauHinh; if (!c || !Object.prototype.hasOwnProperty.call(c.muc, mucAi)) loi.push('Mức AI không hợp lệ.'); }
   if (loi.length) return { loi };
   const G = db[giao], N = db[nhan];
   // Quy tắc bàn giao 1: chỉ Trưởng phòng ký bàn giao sang phòng khác
@@ -333,7 +338,7 @@ function taoPhieuTuDuLieu(cfg, db, b, ai) {
       nguoi_giao: giao, nguoi_nhan: nhan, phong, phong_giao: G.phong,
       muc_tieu: chu(b.muc_tieu), dau_vao: chu(b.dau_vao), dau_ra: chu(b.dau_ra),
       tieu_chi: tieuChi.map((noi_dung) => ({ noi_dung, dat: false })),
-      uu_tien: uu, han, tep, muc_du_lieu: mucDL,
+      uu_tien: uu, han, tep, muc_du_lieu: mucDL, ...(mucAi ? { muc_ai: mucAi } : {}),
       cong, ghi_chu_rui_ro: chu(b.ghi_chu_rui_ro) || 'Không có',
       trang_thai: 'Mới', so_lan_tra_lai: 0, quy_dinh: quyDinh(cfg, phong),
       tao_luc: now.toISOString(),
@@ -512,7 +517,6 @@ async function suaPhieu(req, res, ma) {
 const CLAUDE_URL = process.env.ANTHROPIC_BASE_URL ? process.env.ANTHROPIC_BASE_URL.replace(/\/$/, '') + '/v1/messages' : 'https://api.anthropic.com/v1/messages';
 const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
 const CLAUDE_EFFORT = process.env.ANTHROPIC_EFFORT || 'high';
-const GIA_USD = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40] }; // USD / 1 triệu token vào, ra
 const KQ_DIR = path.join(ROOT, 'data', 'ket-qua');
 fs.mkdirSync(KQ_DIR, { recursive: true });
 
@@ -523,7 +527,9 @@ const KHOA_MOI_TRUONG = process.env.ANTHROPIC_API_KEY || '';
 let khoaNguon = KHOA_MOI_TRUONG ? 'moi-truong' : null;
 const ttKhoa = () => {
   const k = process.env.ANTHROPIC_API_KEY || '';
-  return { coKhoa: !!k, nguon: k ? khoaNguon : null, duoi: k ? '…' + k.slice(-4) : null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT };
+  const { cauHinh, loi } = AI_CFG();
+  return { coKhoa: !!k, nguon: k ? khoaNguon : null, duoi: k ? '…' + k.slice(-4) : null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT,
+    muc: cauHinh ? danhSachMuc(cauHinh) : null, mac_dinh: cauHinh ? cauHinh.mac_dinh : null, loi_cau_hinh: loi };
 };
 // Chặn trang web khác gọi vào máy chủ cục bộ (CSRF, DNS rebinding): chỉ nhận Host/Origin là máy này.
 const cungMay = (req) => {
@@ -622,15 +628,19 @@ function noiDungPhieu(p) {
   return blocks;
 }
 
+// system: chuỗi hoặc mảng khối. tuyChon.model / tuyChon.effort do ai.json chọn; không có thì giữ CLAUDE_MODEL / CLAUDE_EFFORT.
 async function goiClaude(system, content, tuyChon) {
-  const o = { schema: SCHEMA_KQ, effort: CLAUDE_EFFORT, max_tokens: 16000, cho_phut: 10, ...(tuyChon || {}) };
+  const o = { schema: SCHEMA_KQ, max_tokens: 16000, cho_phut: 10, ...(tuyChon || {}) };
+  const model = o.model || CLAUDE_MODEL;
+  o.effort = o.effort || CLAUDE_EFFORT;
+  const duPhong = coDuPhong(model); // Haiku không có model dự phòng
   const key = process.env.ANTHROPIC_API_KEY;
   const r = await fetch(CLAUDE_URL, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', ...(duPhong ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) },
     body: JSON.stringify({
-      model: CLAUDE_MODEL, max_tokens: o.max_tokens, system,
-      fallbacks: 'default', // khi bị bộ lọc an toàn từ chối, API tự chạy lại trên model dự phòng
+      model, max_tokens: o.max_tokens, system,
+      ...(duPhong ? { fallbacks: 'default' } : {}), // khi bị bộ lọc an toàn từ chối, API tự chạy lại trên model dự phòng
       output_config: { effort: o.effort, format: { type: 'json_schema', schema: o.schema } },
       messages: [{ role: 'user', content }],
     }),
@@ -647,15 +657,25 @@ async function goiClaude(system, content, tuyChon) {
   if (j.stop_reason === 'max_tokens') throw new Error('Kết quả quá dài, bị cắt. Hãy chia phiếu nhỏ hơn.');
   const text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
   let kq; try { kq = JSON.parse(text); } catch { throw new Error('Claude trả về không đúng định dạng JSON.'); }
-  const gia = GIA_USD[j.model] || GIA_USD[CLAUDE_MODEL] || [0, 0];
   const u = j.usage || {};
-  const usd = ((u.input_tokens || 0) * gia[0] + (u.output_tokens || 0) * gia[1]) / 1e6;
-  return { kq, model: j.model, usage: { vao: u.input_tokens || 0, ra: u.output_tokens || 0 }, chi_phi_usd: Math.round(usd * 10000) / 10000 };
+  const usd = tinhUsd(j.model, u) || tinhUsd(model, u);
+  return { kq, model: j.model, usage: { vao: u.input_tokens || 0, ra: u.output_tokens || 0, doc_dem: u.cache_read_input_tokens || 0, ghi_dem: u.cache_creation_input_tokens || 0 }, chi_phi_usd: usd };
+}
+
+const loiCauHinhAi = (loi) => `Cấu hình AI (ai.json) lỗi: ${loi}`;
+// Mức AI cho một phiếu: ai.json (nếu có) chọn theo phiếu > vị trí > phòng > mặc định, lên bậc khi bị trả lại. Không có ai.json → model/effort cũ.
+function mucChoPhieu(p) {
+  const { cauHinh } = AI_CFG();
+  if (!cauHinh) return { muc: null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT, nhan: CLAUDE_MODEL };
+  const m = chonMuc(cauHinh, { mucPhieu: p.muc_ai, maNhan: p.nguoi_nhan, phong: p.phong, soLanTraLai: p.so_lan_tra_lai || 0 });
+  return { ...m, nhan: `${m.model}, mức ${cauHinh.muc[m.muc].ten || m.muc}, effort ${m.effort}` };
 }
 
 async function aiLamPhieu(req, res, ma) {
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
   if (!process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: 'Chưa có khoá Claude. Gắn khoá ở trang Giao việc (/giao-viec.html) hoặc đặt biến môi trường ANTHROPIC_API_KEY rồi chạy lại máy chủ.' });
+  const cauHinhAi = AI_CFG();
+  if (cauHinhAi.loi) return send(res, 503, { error: loiCauHinhAi(cauHinhAi.loi) });
   const cfg = phongCfg(); const db = danhBa(cfg);
   const p = docPhieu(ma);
   if (!p) return send(res, 404, { error: 'Không tìm thấy phiếu ' + ma + '.' });
@@ -669,17 +689,18 @@ async function aiLamPhieu(req, res, ma) {
   if ((p.muc_du_lieu || 'Vàng') === 'Đỏ') return send(res, 403, { error: 'Phiếu có Mức dữ liệu Đỏ: không gửi nội dung cho Claude. Người thật làm phiếu này.' });
   if (p.ai_dang_lam) return send(res, 409, { error: 'Chuyên viên AI đang làm phiếu này.' });
   tuChuyen(p, 'nhan', p.nguoi_nhan, 'Tiếp nhận để AI làm');
-  tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${CLAUDE_MODEL}) bắt đầu làm, do ${ai} yêu cầu`);
+  const mucChon = mucChoPhieu(p);
+  tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${mucChon.nhan}) bắt đầu làm, do ${ai} yêu cầu`);
   p.ai_dang_lam = new Date().toISOString(); delete p.ai_loi;
   ghiPhieu(p);
   send(res, 202, kemChiSo(p));
-  chayAI(cfg, v, ma); // chạy nền; trang tự làm mới để thấy kết quả
+  chayAI(cfg, v, ma, mucChon); // chạy nền; trang tự làm mới để thấy kết quả
 }
 
-async function chayAI(cfg, v, ma) {
+async function chayAI(cfg, v, ma, mucChon) {
   const p0 = docPhieu(ma);
   let r, loi;
-  try { r = await goiClaude(heThongChuyenVien(cfg, v), noiDungPhieu(p0)); } catch (e) { loi = e.message; }
+  try { r = await goiClaude(heThongChuyenVien(cfg, v), noiDungPhieu(p0), mucChon.muc ? { model: mucChon.model, effort: mucChon.effort } : undefined); } catch (e) { loi = e.message; }
   const p = docPhieu(ma) || p0; // đọc lại vì phiếu có thể đã đổi trong lúc chờ
   delete p.ai_dang_lam;
   const now = new Date().toISOString();
@@ -689,7 +710,7 @@ async function chayAI(cfg, v, ma) {
     ghiPhieu(p); return;
   }
   const kq = r.kq;
-  p.ket_qua_ai = { luc: now, model: r.model, tom_tat: kq.tom_tat, ket_qua: kq.ket_qua, tieu_chi: kq.tieu_chi, viec_can_nguoi: kq.viec_can_nguoi, cau_hoi: kq.cau_hoi, usage: r.usage, chi_phi_usd: r.chi_phi_usd };
+  p.ket_qua_ai = { luc: now, model: r.model, muc: mucChon.muc, effort: mucChon.effort, tom_tat: kq.tom_tat, ket_qua: kq.ket_qua, tieu_chi: kq.tieu_chi, viec_can_nguoi: kq.viec_can_nguoi, cau_hoi: kq.cau_hoi, usage: r.usage, chi_phi_usd: r.chi_phi_usd };
   const md = [`# ${p.ma} · ${p.muc_tieu}`, '', `Chuyên viên: ${p.nguoi_nhan} · Model: ${r.model} · ${now}`, '', '## Tóm tắt', kq.tom_tat, '', '## Kết quả', kq.ket_qua, '',
     '## Tự đánh giá tiêu chí', ...kq.tieu_chi.map((t) => `- [${t.dat ? 'x' : ' '}] ${t.noi_dung} — ${t.bang_chung}`), '',
     '## Việc người thật phải làm', ...(kq.viec_can_nguoi.length ? kq.viec_can_nguoi.map((x) => '- ' + x) : ['- Không có']), '',
@@ -914,8 +935,9 @@ async function goiYGiaoViec(req, res) {
   const xh = dinhTuyen(cfg, [b.muc_tieu, b.dau_vao, b.dau_ra].concat(b.tieu_chi || []).map(chu).join('\n') + '\n' + vbTep);
   const mau = goiYMau(cfg, xh, b);
   const mucDL = MUC_DL.includes(chu(b.muc_du_lieu)) ? chu(b.muc_du_lieu) : 'Vàng';
-  if (!process.env.ANTHROPIC_API_KEY || mucDL === 'Đỏ') {
-    return send(res, 200, { nguon: 'mau', ly_do: mucDL === 'Đỏ' ? 'Mức dữ liệu Đỏ: không gửi cho Claude, gợi ý theo mẫu.' : 'Chưa có khoá Claude: gợi ý theo thẻ vị trí của chuyên viên phù hợp.', goi_y: mau });
+  const cauHinhAi = AI_CFG();
+  if (!process.env.ANTHROPIC_API_KEY || mucDL === 'Đỏ' || cauHinhAi.loi) {
+    return send(res, 200, { nguon: 'mau', ly_do: mucDL === 'Đỏ' ? 'Mức dữ liệu Đỏ: không gửi cho Claude, gợi ý theo mẫu.' : !process.env.ANTHROPIC_API_KEY ? 'Chưa có khoá Claude: gợi ý theo thẻ vị trí của chuyên viên phù hợp.' : loiCauHinhAi(cauHinhAi.loi) + ' Gợi ý theo mẫu.', goi_y: mau });
   }
   const top = xh[0] && xh[0].diem > 0 ? xh[0] : null;
   const v = top && laChuyenVienAI(cfg, top.chuyen_vien.ma);
@@ -939,7 +961,7 @@ async function goiYGiaoViec(req, res) {
     vbTep.trim() ? `Nội dung tệp đính kèm:\n${vbTep.slice(0, 30000)}` : '',
   ].filter(Boolean).join('\n');
   try {
-    const r = await goiClaude(system, [{ type: 'text', text: user }], { schema: SCHEMA_GOI_Y, effort: 'medium', max_tokens: 6000, cho_phut: 3 });
+    const r = await goiClaude(system, [{ type: 'text', text: user }], { schema: SCHEMA_GOI_Y, effort: 'medium', max_tokens: 6000, cho_phut: 3, ...(cauHinhAi.cauHinh ? { model: mucGoiY(cauHinhAi.cauHinh).model, effort: mucGoiY(cauHinhAi.cauHinh).effort } : {}) });
     const g = r.kq;
     if (g.cong !== 'Không có' && !cfg.cong_ceo.includes(g.cong)) g.cong = 'Không có';
     send(res, 200, { nguon: 'claude', model: r.model, chi_phi_usd: r.chi_phi_usd, goi_y: g });
@@ -987,13 +1009,19 @@ function taoChuoiGiaoViec(b, { maMucTieu } = {}) {
 // Cho Claude làm các phiếu chuyên viên AI vừa tạo (bỏ qua khi chưa có khoá hoặc dữ liệu Đỏ)
 function batDauAI(cfg, dsMa, ai) {
   if (!process.env.ANTHROPIC_API_KEY) return [];
+  const cauHinhAi = AI_CFG();
   const chay = [];
   for (const ma of dsMa) {
     const p = docPhieu(ma); const v = p && laChuyenVienAI(cfg, p.nguoi_nhan);
     if (!v || (p.muc_du_lieu || 'Vàng') === 'Đỏ' || p.ai_dang_lam) continue;
-    tuChuyen(p, 'nhan', p.nguoi_nhan); tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${CLAUDE_MODEL}) bắt đầu làm, do ${ai} yêu cầu`);
+    if (cauHinhAi.loi) { // ai.json lỗi: không gọi Claude, ghi nhật ký để người dùng thấy vì sao AI không chạy
+      p.nhat_ky.push({ luc: new Date().toISOString(), ai: p.nguoi_nhan, hanh_dong: 'AI không chạy', ghi_chu: loiCauHinhAi(cauHinhAi.loi), quy_dinh: p.quy_dinh.join(', ') });
+      ghiPhieu(p); continue;
+    }
+    const mucChon = mucChoPhieu(p);
+    tuChuyen(p, 'nhan', p.nguoi_nhan); tuChuyen(p, 'bat_dau', p.nguoi_nhan, `Claude (${mucChon.nhan}) bắt đầu làm, do ${ai} yêu cầu`);
     p.ai_dang_lam = new Date().toISOString(); ghiPhieu(p);
-    chayAI(cfg, v, ma); chay.push(ma);
+    chayAI(cfg, v, ma, mucChon); chay.push(ma);
   }
   return chay;
 }
@@ -1219,6 +1247,9 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Mô hình 3D MdFlex: http://localhost:${PORT}`);
   console.log(`Cơ cấu: ${toChuc().ten} (${path.relative(ROOT, PHONG_FILE)})${LA_MDFLEX ? '' : ` — CO_CAU=${CO_CAU}`}`);
-  console.log(process.env.ANTHROPIC_API_KEY ? `Claude: đã có khoá, model ${CLAUDE_MODEL}, effort ${CLAUDE_EFFORT}` : "Claude: CHƯA có khoá — chuyên viên AI chưa tự làm phiếu cho đến khi đặt ANTHROPIC_API_KEY.");
+  const cauHinhAi = AI_CFG();
+  const motMuc = (ma) => `${ma} (${cauHinhAi.cauHinh.muc[ma].model}, effort ${cauHinhAi.cauHinh.muc[ma].effort})`;
+  if (cauHinhAi.loi) console.log(loiCauHinhAi(cauHinhAi.loi) + ' — mọi lần gọi Claude của cơ cấu này bị từ chối cho đến khi sửa tệp.');
+  console.log(process.env.ANTHROPIC_API_KEY ? (cauHinhAi.cauHinh ? `Claude: đã có khoá, mức mặc định ${motMuc(cauHinhAi.cauHinh.mac_dinh)}, gợi ý giao việc ${motMuc(cauHinhAi.cauHinh.goi_y_giao_viec)}` : `Claude: đã có khoá, model ${CLAUDE_MODEL}, effort ${CLAUDE_EFFORT}`) : "Claude: CHƯA có khoá — chuyên viên AI chưa tự làm phiếu cho đến khi đặt ANTHROPIC_API_KEY.");
   console.log(process.env.PERPLEXITY_API_KEY ? `Perplexity: đã có khoá, model ${MODEL}` : 'Perplexity: CHƯA có khoá — tab Thiết kế AI sẽ báo lỗi cho đến khi đặt PERPLEXITY_API_KEY.');
 });

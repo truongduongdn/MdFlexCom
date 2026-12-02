@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const net = require('net');
+const http = require('http');
 const { spawn } = require('child_process');
 
 const APP = path.resolve(__dirname, '..');
@@ -59,4 +60,39 @@ const giaoMau = (phong, them = {}) => ({
   uu_tien: 'P2', cong: 'Không có', phong, tep: [], ...them
 });
 
-module.exports = { khoiDong, giaoMau };
+const KQ_MAC_DINH = {
+  tom_tat: 'Đã làm xong bản nháp.', ket_qua: 'Kết quả thử nghiệm.',
+  tieu_chi: [{ noi_dung: 'Đủ', dat: true, bang_chung: 'Có trong kết quả' }, { noi_dung: 'Đúng hạn', dat: true, bang_chung: 'Nộp trước hạn' }],
+  viec_can_nguoi: [], cau_hoi: [], vuong: '',
+};
+// Cùng dạng nhưng chưa đạt: phiếu ở lại "Đang làm" để gọi AI lại được
+const KQ_CHUA_DAT = { ...KQ_MAC_DINH, tieu_chi: KQ_MAC_DINH.tieu_chi.map((t) => ({ ...t, dat: false })) };
+const GOI_Y_MAC_DINH = {
+  mo_ta: 'Bối cảnh: thử nghiệm', dau_ra: 'Bản nháp báo cáo', ket_qua_can_co: ['Bản nháp'], tieu_chi: ['Đủ ý', 'Đúng hạn', 'Có số liệu'],
+  uu_tien: 'P2', ly_do_uu_tien: 'Mặc định', cong: 'Không có', cau_hoi: ['Dùng cho ai?'],
+};
+
+// Máy chủ Claude giả trên 127.0.0.1: ghi lại mọi POST /v1/messages vào yeuCau, trả kết quả cố định.
+async function claudeGia({ kq, usage } = {}) {
+  const yeuCau = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      if (req.method !== 'POST' || req.url !== '/v1/messages') { res.writeHead(404); return res.end('{}'); }
+      let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* bỏ */ }
+      yeuCau.push({ headers: req.headers, body });
+      const schema = body.output_config && body.output_config.format && body.output_config.format.schema;
+      const laGoiY = schema && Array.isArray(schema.required) && schema.required.includes('mo_ta');
+      const noiDung = laGoiY ? GOI_Y_MAC_DINH : (kq || KQ_MAC_DINH);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(noiDung) }], usage: usage || { input_tokens: 1000, output_tokens: 500 } }));
+    });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const dong = () => new Promise((ok) => { server.close(() => ok()); server.closeAllConnections(); });
+  return { url, yeuCau, dong };
+}
+
+module.exports = { khoiDong, giaoMau, claudeGia, KQ_CHUA_DAT };

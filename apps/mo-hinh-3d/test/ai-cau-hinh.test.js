@@ -98,3 +98,11 @@ test('tinhUsd co bo dem', () => {
   assert.equal(ai.tinhUsd('model-la', u), 0);
   assert.equal(ai.tinhUsd('claude-sonnet-5-5', {}), 0);
 });
+
+test('docCauHinhAi ai.json la thu muc bao loi doc', () => {
+  const dir = ghiMau();
+  fs.mkdirSync(path.join(dir, 'ai.json'));
+  const r = ai.docCauHinhAi(dir);
+  assert.equal(r.cauHinh, null);
+  assert.match(r.loi, /ai\.json/);
+});

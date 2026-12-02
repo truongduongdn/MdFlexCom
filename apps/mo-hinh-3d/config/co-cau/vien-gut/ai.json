@@ -1,0 +1,14 @@
+{
+  "muc": {
+    "nhanh": { "ten": "Nhanh", "model": "claude-haiku-5-5", "effort": "low" },
+    "chuan": { "ten": "Chuẩn", "model": "claude-sonnet-5-5", "effort": "medium" },
+    "sau": { "ten": "Sâu", "model": "claude-opus-5-5", "effort": "high" }
+  },
+  "thu_tu": ["nhanh", "chuan", "sau"],
+  "mac_dinh": "chuan",
+  "goi_y_giao_viec": "nhanh",
+  "theo_phong": { "ttnc": "sau" },
+  "theo_vi_tri": {},
+  "ty_gia_vnd": 26000,
+  "tran": { "ngay_vnd": 500000, "phieu_vnd": 50000 }
+}

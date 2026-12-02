@@ -43,7 +43,10 @@ function kiem(c) {
 
 function docCauHinhAi(dir) {
   let txt;
-  try { txt = fs.readFileSync(path.join(dir, 'ai.json'), 'utf8'); } catch { return { cauHinh: null, loi: null }; }
+  try { txt = fs.readFileSync(path.join(dir, 'ai.json'), 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return { cauHinh: null, loi: null };
+    return { cauHinh: null, loi: 'Không đọc được ai.json: ' + (e && e.message ? e.message : e) };
+  }
   let c;
   try { c = JSON.parse(txt.replace(/^\uFEFF/, '')); } catch (e) { return { cauHinh: null, loi: 'ai.json không phải JSON hợp lệ: ' + e.message }; }
   const loi = kiem(c);
