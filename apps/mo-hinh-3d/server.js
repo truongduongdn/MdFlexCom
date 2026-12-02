@@ -770,7 +770,7 @@ async function nangTranPhieu(req, res, ma) {
 
 async function aiLamPhieu(req, res, ma) {
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
-  if (!process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: 'Chưa có khoá Claude. Gắn khoá ở trang Giao việc (/giao-viec.html) hoặc đặt biến môi trường ANTHROPIC_API_KEY rồi chạy lại máy chủ.' });
+  if (!process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: 'Chưa có khoá Claude. Gắn khoá ở trang Hồ sơ của tôi (/ho-so.html) hoặc đặt biến môi trường ANTHROPIC_API_KEY rồi chạy lại máy chủ.' });
   const cauHinhAi = AI_CFG();
   if (cauHinhAi.loi) return send(res, 503, { error: loiCauHinhAi(cauHinhAi.loi) });
   const cfg = phongCfg(); const db = danhBa(cfg);

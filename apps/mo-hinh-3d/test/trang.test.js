@@ -39,6 +39,17 @@ test('trang AI dot 1: muc AI, chi phi, quy dinh', async (t) => {
     hopLe(r.text);
   });
 
+  await t.test('khoa Claude nam o Ho so cua toi, khong con o Giao viec', async () => {
+    const hs = await s.goi('/ho-so.html');
+    assert.equal(hs.status, 200);
+    for (const x of ['id="khoa"', 'id="kInput"', '/api/ai/khoa', '/api/tai-khoan', '/api/ai']) assert.ok(hs.text.includes(x), 'thiếu ' + x);
+    hopLe(hs.text);
+    const gv = (await s.goi('/giao-viec.html')).text;
+    assert.ok(!gv.includes('id="kInput"') && !gv.includes('/api/ai/khoa'), 'Giao việc còn ô gắn khoá');
+    assert.ok(gv.includes('href="/ho-so.html'));
+    assert.ok((await s.goi('/ceo.html')).text.includes('href="/ho-so.html"'));
+  });
+
   await t.test('ceo co the chi phi va quy dinh', async () => {
     const r = await s.goi('/ceo.html');
     for (const api of ['/api/ai/chi-phi', '/api/ai/tran/ngay', '/ai-tran', '/api/quy-dinh']) assert.ok(r.text.includes(api), 'thiếu ' + api);

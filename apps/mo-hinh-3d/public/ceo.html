@@ -10,6 +10,7 @@
 <style>
 .acct{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px;color:var(--quiet);overflow-wrap:anywhere}
 .acct b{color:var(--ink);font-weight:600}
+a.acct{text-decoration:none}a.acct:hover{border-color:var(--accent)}
 /* Token theo config/thuong-hieu.json. Bảng điều hành theo mục "Giám sát và báo cáo cho CEO" trong docs/doi-quan-ai/01-dac-ta-kien-truc.md */
 :root{
   --bg:#ffffff; --surface:#f5f5f5; --line:#e0e0e0; --ink:#1a1a2e; --quiet:#444444;
@@ -102,7 +103,7 @@ a.lnk{color:var(--accent)}
     <div><h1>Bảng điều hành CEO</h1><span id="updated">Đang tải…</span></div>
   </div>
   <div class="tools">
-    <span class="acct" id="acct" hidden title="Tài khoản vào công ty mặc định (config/tai-khoan.json)"></span>
+    <a class="acct" id="acct" href="/ho-so.html" hidden title="Hồ sơ của tôi: tài khoản và khoá Claude"></a>
     <a class="btn primary" href="/dieu-hanh.html">Buồng điều hành</a>
     <a class="btn" href="/giao-viec.html">+ Giao việc</a>
     <a class="btn" href="/phong.html">Phòng làm việc</a>
