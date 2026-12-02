@@ -9,7 +9,7 @@ const ngayVN = (d) => new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slic
 
 function docDong(tep) {
   let txt;
-  try { txt = fs.readFileSync(tep, 'utf8'); } catch { return []; }
+  try { txt = fs.readFileSync(tep, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } // lỗi khác (EBUSY, EPERM...) ném ra: không coi là 0 đồng
   const kq = [];
   for (const d of txt.split('\n')) {
     if (!d.trim()) continue;
@@ -23,8 +23,10 @@ const so0 = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 function taoSoChiPhi({ dir, coCau }) {
   const tepNang = (ngay) => path.join(dir, `${ngay}.nang-tran.json`);
   const docNang = (ngay) => {
+    let txt;
+    try { txt = fs.readFileSync(tepNang(ngay), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
     try {
-      const a = JSON.parse(fs.readFileSync(tepNang(ngay), 'utf8').replace(/^﻿/, ''));
+      const a = JSON.parse(txt.replace(/^﻿/, ''));
       return Array.isArray(a) ? a : [];
     } catch { return []; }
   };
@@ -45,7 +47,7 @@ function taoSoChiPhi({ dir, coCau }) {
     tongPhieu(ma) {
       let tong = 0;
       let ds;
-      try { ds = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { return 0; }
+      try { ds = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch (e) { if (e.code === 'ENOENT') return 0; throw e; }
       for (const f of ds) {
         for (const d of docDong(path.join(dir, f))) {
           if (d.co_cau === coCau && d.phieu === ma) tong += so0(d.vnd);

@@ -45,6 +45,19 @@ test('trang AI dot 1: muc AI, chi phi, quy dinh', async (t) => {
     hopLe(r.text);
   });
 
+  await t.test('ceo: nut mo/dong/gui luon ve lai (taiAI buocVe), chi lan tu lam moi tranh o dang go', async () => {
+    const h = (await s.goi('/ceo.html')).text;
+    assert.match(h, /async function taiAI\(\{buocVe\}/);
+    assert.match(h, /if\(!buocVe&&document\.activeElement/);
+    assert.match(h, /if\(mo\)\{[^}]*await taiAI\(\{buocVe:true\}\)/);
+    assert.match(h, /if\(dg\)\{[^}]*await taiAI\(\{buocVe:true\}\)/);
+    assert.match(h, /blur\(\); await taiAI\(\{buocVe:true\}\)/);
+    assert.ok(!/await taiAI\(\);/.test(h), 'còn lệnh taiAI() không buộc vẽ lại trong handler');
+    assert.ok(h.includes('step="1"') && !h.includes('step="1000"'));
+    assert.ok(h.includes('loi_cau_hinh'));
+    assert.equal((h.match(/"content-type":"application\/json"/g) || []).length >= 1, true);
+  });
+
   await t.test('phong hien cham tran', async () => {
     const r = await s.goi('/phong.html');
     assert.ok(r.text.includes('ai_cham_tran'));

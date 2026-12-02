@@ -120,3 +120,11 @@ test('khong co tran thi model chua co gia van duoc', () => {
   const r = ai.docCauHinhAi(ghiMau(c));
   assert.equal(r.loi, null);
 });
+
+test('chonMuc canh bao khi muc phieu khong phai bac', () => {
+  const c = MAU();
+  const w = []; const goc = console.warn; console.warn = (...a) => w.push(a.join(' '));
+  try { assert.equal(ai.chonMuc(c, { mucPhieu: 'xyz' }).muc, 'chuan'); } finally { console.warn = goc; }
+  assert.equal(w.length, 1);
+  assert.ok(w[0].includes('xyz'));
+});

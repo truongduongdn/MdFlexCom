@@ -189,20 +189,23 @@ async function tai(){
 }
 const vnd=n=>Math.round(n||0).toLocaleString("vi-VN")+" đ";
 let NHAP=null; // "ngay" hoặc mã phiếu đang mở ô nhập
-async function taiAI(){
-  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#aiCard")) return;
+// buocVe: thao tác của chính CEO (mở/đóng/gửi) luôn vẽ lại; chỉ lần tự làm mới 30 giây mới tránh khi đang gõ trong thẻ
+async function taiAI({buocVe}={}){
+  if(!buocVe&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#aiCard")) return;
   let cp=null, qd=null;
   try{ cp=await api("/api/ai/chi-phi"); }catch(_){}
   try{ qd=await api("/api/quy-dinh"); }catch(_){}
-  veChiPhi(cp); veQuyDinh(qd);
+  let cfg=null; try{ cfg=await api("/api/ai"); }catch(_){}
+  veChiPhi(cp,cfg&&cfg.loi_cau_hinh); veQuyDinh(qd);
 }
 function oNhap(kieu){
-  return `<div class="nhap" data-nhap="${esc(kieu)}"><label>Số tiền thêm (đồng)<input type="number" min="1" step="1000" inputmode="numeric" data-f="them"></label>
+  return `<div class="nhap" data-nhap="${esc(kieu)}"><label>Số tiền thêm (đồng)<input type="number" min="1" step="1" inputmode="numeric" data-f="them"></label>
     <label>Lý do<input type="text" data-f="ly" placeholder="Bắt buộc"></label>
     <button type="button" class="btn primary small" data-gui="${esc(kieu)}">Xác nhận</button><button type="button" class="btn small" data-dong="1">Đóng</button></div><p class="loi" role="alert" data-loi="${esc(kieu)}"></p>`;
 }
-function veChiPhi(cp){
+function veChiPhi(cp,loiCH){
   const th=$("#aiCard");
+  if(loiCH){ $("#aiBody").innerHTML=`<p class="loi" role="alert">Cấu hình AI (ai.json) lỗi: ${esc(typeof loiCH==="string"?loiCH:JSON.stringify(loiCH))}</p>`; th.hidden=false; return; }
   if(!cp||!cp.tran){ th.hidden=true; return; }
   const t=cp.tran, tran=t.ngay_vnd+(t.them_vnd||0), da=cp.hom_nay.vnd||0, ty=tran?Math.min(100,Math.round(da/tran*100)):100;
   const mau=da>=tran?"err":ty>=80?"warn":"";
@@ -317,8 +320,8 @@ $("#queue").addEventListener("click",async e=>{
 });
 $("#aiCard").addEventListener("click",async e=>{
   const mo=e.target.closest("[data-mo]"), dg=e.target.closest("[data-dong]"), gui=e.target.closest("[data-gui]");
-  if(mo){ NHAP=mo.dataset.mo; await taiAI(); const f=document.querySelector("#aiCard [data-f=them]"); if(f) f.focus(); return; }
-  if(dg){ NHAP=null; await taiAI(); return; }
+  if(mo){ NHAP=mo.dataset.mo; await taiAI({buocVe:true}); const f=document.querySelector("#aiCard [data-f=them]"); if(f) f.focus(); return; }
+  if(dg){ NHAP=null; await taiAI({buocVe:true}); return; }
   if(!gui) return;
   const kieu=gui.dataset.gui, kh=gui.closest("[data-nhap]"), loi=document.querySelector(`[data-loi="${CSS.escape(kieu)}"]`);
   const them=Number(kh.querySelector("[data-f=them]").value), ly=kh.querySelector("[data-f=ly]").value.trim();
@@ -327,7 +330,7 @@ $("#aiCard").addEventListener("click",async e=>{
   gui.disabled=true; loi.textContent="";
   try{
     await api(kieu==="ngay"?"/api/ai/tran/ngay":`/api/phieu/${kieu}/ai-tran`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ai:"CEO",them_vnd:them,ly_do:ly})});
-    NHAP=null; toast(kieu==="ngay"?"Đã nâng trần hôm nay":`${kieu}: đã cho phép thêm`); document.activeElement.blur(); await taiAI();
+    NHAP=null; toast(kieu==="ngay"?"Đã nâng trần hôm nay":`${kieu}: đã cho phép thêm`); document.activeElement.blur(); await taiAI({buocVe:true});
   }catch(err){ loi.textContent=err.message; gui.disabled=false; }
 });
 $("#copyBrief").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText($("#brief").textContent); toast("Đã sao chép bản tin"); }catch(_){ toast("Trình duyệt không cho sao chép; hãy bôi đen và sao chép tay",true); } });

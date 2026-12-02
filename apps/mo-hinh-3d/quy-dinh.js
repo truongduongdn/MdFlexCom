@@ -4,11 +4,12 @@ const fs = require('fs');
 const path = require('path');
 
 const TRANG_THAI = ['Nháp', 'Hiệu lực', 'Hết hiệu lực'];
+const MUC_DL = ['xanh', 'vàng', 'đỏ'];
 const TOI_DA = 30000;
 const CAU_DAU = 'Khi mâu thuẫn, tầng trên thắng: Hiến chương > Quy chế phòng > Thẻ vị trí > chỉ dẫn trong phiếu.';
 
 function phanTich(raw) {
-  const s = String(raw).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const s = String(raw).normalize('NFC').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const dong = s.split('\n');
   if (dong[0].trim() !== '---') return null;
   let het = -1;
@@ -17,7 +18,7 @@ function phanTich(raw) {
   const kv = {};
   for (let i = 1; i < het; i++) {
     const m = /^\s*([^:#\s][^:]*?)\s*:\s*(.*?)\s*$/.exec(dong[i]);
-    if (m) kv[m[1]] = m[2];
+    if (m) kv[m[1]] = m[2].replace(/^(['"])(.*)$/, '$2').trim();
   }
   return { kv, noi_dung: dong.slice(het + 1).join('\n').trim() };
 }
@@ -36,6 +37,10 @@ function docQuyDinh(dir) {
     const thieu = ['ma', 'phien_ban', 'ap_dung', 'trang_thai'].filter((k) => !kv[k]);
     if (thieu.length) { loi.push({ tep, loi: 'Thiếu trường: ' + thieu.join(', ') + '.' }); continue; }
     if (!TRANG_THAI.includes(kv.trang_thai)) { loi.push({ tep, loi: `trang_thai "${kv.trang_thai}" không hợp lệ (Nháp, Hiệu lực hoặc Hết hiệu lực).` }); continue; }
+    if (kv.muc_du_lieu && !MUC_DL.includes(kv.muc_du_lieu.toLowerCase())) {
+      loi.push({ tep, loi: `muc_du_lieu "${kv.muc_du_lieu}" không hợp lệ (để trống, Xanh, Vàng hoặc Đỏ). Bỏ qua tệp để không lộ nội dung.` });
+      continue;
+    }
     let tran = null;
     const tv = kv.tran_phieu_vnd;
     if (tv) {

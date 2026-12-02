@@ -61,6 +61,9 @@ const co = (o, k) => laObj(o) && typeof k === 'string' && Object.prototype.hasOw
 const ketQua = (c, ma) => ({ muc: ma, model: c.muc[ma].model, effort: c.muc[ma].effort });
 
 function chonMuc(c, { mucPhieu, maNhan, phong, soLanTraLai } = {}) {
+  if (mucPhieu !== undefined && mucPhieu !== null && mucPhieu !== '' && !co(c.muc, mucPhieu)) {
+    console.warn(`Claude: mức "${mucPhieu}" của phiếu không có trong ai.json (muc), dùng mức theo vị trí/phòng/mặc định.`);
+  }
   let ma = co(c.muc, mucPhieu) ? mucPhieu
     : co(c.theo_vi_tri, maNhan) ? c.theo_vi_tri[maNhan]
     : co(c.theo_phong, phong) ? c.theo_phong[phong]

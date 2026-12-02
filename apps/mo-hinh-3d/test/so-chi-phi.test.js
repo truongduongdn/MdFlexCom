@@ -46,3 +46,23 @@ test('kiemTran ngay va phieu', () => {
   assert.equal(kiemTran({ so, tran, tranPhieu: 2000, themPhieu: 1500, maPhieu: 'PH-0001', ngay: NGAY }), null);
   assert.equal(kiemTran({ so, tran: null, ngay: NGAY }), null);
 });
+
+test('loi doc so khac ENOENT thi nem ra (khong coi la 0 dong)', () => {
+  const dir = dirTam();
+  const so = taoSoChiPhi({ dir, coCau: 'vien-gut' });
+  assert.deepEqual(so.tongNgay(NGAY), { vnd: 0, usd: 0, so_lan: 0 });
+  assert.equal(so.themNgay(NGAY), 0);
+  fs.mkdirSync(path.join(dir, NGAY + '.jsonl'));
+  assert.throws(() => so.tongNgay(NGAY));
+  fs.mkdirSync(path.join(dir, NGAY + '.nang-tran.json'));
+  assert.throws(() => so.themNgay(NGAY));
+  assert.throws(() => so.nangTranNgay({ ngay: NGAY, them_vnd: 1000, ly_do: 'x', ai: 'CEO', luc: LUC }));
+  assert.ok(fs.statSync(path.join(dir, NGAY + '.nang-tran.json')).isDirectory());
+});
+
+test('tongPhieu nem khi tep so khong doc duoc', () => {
+  const dir = dirTam();
+  const so = taoSoChiPhi({ dir, coCau: 'vien-gut' });
+  fs.mkdirSync(path.join(dir, NGAY + '.jsonl'));
+  assert.throws(() => so.tongPhieu('PH-0001'));
+});

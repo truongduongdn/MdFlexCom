@@ -105,3 +105,46 @@ test('tran_phieu_vnd: chap nhan dau phan cach nghin, sai dang vao loi', () => {
   assert.deepEqual(loi.map((l) => l.tep).sort(), ['k.md', 'p.md', 'q.md']);
   for (const l of loi) assert.match(l.loi, /tran_phieu_vnd/);
 });
+
+test('do viet NFD van khong nap noi dung', () => {
+  const d = tam();
+  ghi(d, 'c.md', tep({ ma: 'QC-PK', ap: 'pk', tt: 'Hiệu lực', muc: 'Đỏ'.normalize('NFD') }, '# Quy chế kín\nBÍ MẬT lắm\n'));
+  const { khoi } = napChoPhong(d, 'pk');
+  assert.ok(!khoi.includes('BÍ MẬT'));
+  assert.ok(khoi.includes('Quy chế kín'));
+});
+
+test('do co dau ngoac van khong nap noi dung', () => {
+  const d = tam();
+  ghi(d, 'c.md', tep({ ma: 'QC-PK', ap: 'pk', tt: 'Hiệu lực', muc: '"Đỏ"' }, '# Quy chế kín\nBÍ MẬT lắm\n'));
+  assert.ok(!napChoPhong(d, 'pk').khoi.includes('BÍ MẬT'));
+  ghi(d, 'c.md', tep({ ma: 'QC-PK', ap: 'pk', tt: 'Hiệu lực', muc: "'đỏ'" }, '# Quy chế kín\nBÍ MẬT lắm\n'));
+  assert.ok(!napChoPhong(d, 'pk').khoi.includes('BÍ MẬT'));
+});
+
+test('muc_du_lieu la (Do) vao loi va bi bo qua', () => {
+  const d = tam();
+  ghi(d, 'c.md', tep({ ma: 'QC-PK', ap: 'pk', tt: 'Hiệu lực', muc: 'Do' }, '# Quy chế kín\nBÍ MẬT lắm\n'));
+  const { ds, loi } = docQuyDinh(d);
+  assert.equal(ds.length, 0);
+  assert.equal(loi.length, 1);
+  assert.ok(loi[0].loi.includes('muc_du_lieu') && loi[0].loi.includes('Do'));
+  assert.ok(!napChoPhong(d, 'pk').khoi.includes('BÍ MẬT'));
+});
+
+test('Hien chuong danh dau Do chi nap tieu de', () => {
+  const d = tam();
+  ghi(d, 'a.md', tep({ ma: 'HC', ap: 'chung', tt: 'Hiệu lực', muc: 'Đỏ' }, '# Hiến chương kín\nBÍ MẬT chung\n'));
+  const { khoi } = napChoPhong(d, null);
+  assert.ok(!khoi.includes('BÍ MẬT'));
+  assert.ok(khoi.includes('Hiến chương kín'));
+});
+
+test('trang_thai NFD van nap', () => {
+  const d = tam();
+  ghi(d, 'a.md', tep({ ma: 'HC', ap: 'chung', tt: 'Hiệu lực'.normalize('NFD') }, '# HC\nNội dung A\n'));
+  const { ds, loi } = docQuyDinh(d);
+  assert.equal(loi.length, 0);
+  assert.equal(ds[0].trang_thai, 'Hiệu lực');
+  assert.ok(napChoPhong(d, null).khoi.includes('Nội dung A'));
+});

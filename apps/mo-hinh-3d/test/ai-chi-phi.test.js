@@ -165,3 +165,37 @@ test('MdFlex khong co ai.json: chi-phi tran null, khong ghi so', async (t) => {
   assert.equal(c.json.tran, null);
   assert.equal(c.json.hom_nay.vnd, 0);
 });
+
+test('so chi phi loi doc thi khong goi Claude', async (t) => {
+  const { g, s } = await dung(t);
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt']));
+  assert.equal(r.status, 201, r.text);
+  const ma = phieuLa(s, r)[0];
+  fs.mkdirSync(tepSo(s), { recursive: true }); // tệp sổ hôm nay thành thư mục: đọc lỗi EISDIR
+  const l = await s.goi(`/api/phieu/${ma}/ai-lam`, { ai: 'CEO' });
+  assert.ok(l.status >= 400, l.text);
+  assert.match(l.json.error, /[Ll]ỗi|sổ/);
+  assert.equal(g.yeuCau.length, 0);
+  const r2 = await s.goi('/api/giao-viec', giaoMau(['pk'], { ai_lam_ngay: true }));
+  assert.equal(r2.status, 201, r2.text);
+  assert.equal(g.yeuCau.length, 0);
+  const gy = await s.goi('/api/giao-viec/goi-y', { muc_tieu: 'Soạn báo cáo kỹ thuật', dau_vao: 'Số liệu quý', muc_du_lieu: 'Vàng' });
+  assert.equal(gy.json.nguon, 'mau');
+  assert.equal(g.yeuCau.length, 0);
+});
+
+test('nang tran chi nhan tu trang cung may va JSON', async (t) => {
+  const { s } = await dung(t, { tran: { ngay_vnd: 0, phieu_vnd: 50000 } });
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt']));
+  const ma = phieuLa(s, r)[0];
+  const body = JSON.stringify({ ai: 'CEO', them_vnd: 100000, ly_do: 'x' });
+  const nang = path.join(s.tmp, 'data', 'chi-phi', ngayVN(new Date()) + '.nang-tran.json');
+  for (const u of ['/api/ai/tran/ngay', `/api/phieu/${ma}/ai-tran`]) {
+    const xa = await fetch(s.base + u, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body });
+    assert.equal(xa.status, 403, u);
+    const tp = await fetch(s.base + u, { method: 'POST', headers: { 'content-type': 'text/plain' }, body });
+    assert.equal(tp.status, 415, u);
+  }
+  assert.equal(fs.existsSync(nang), false);
+  assert.equal(s.docPhieu(ma).tran_them_vnd, undefined);
+});

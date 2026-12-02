@@ -732,7 +732,14 @@ function docYeuCauNangTran(b) {
   if (!c.cauHinh || !c.cauHinh.tran) return { loi: [400, 'Cơ cấu này không đặt trần chi phí AI (ai.json không có "tran").'] };
   return { them_vnd: b.them_vnd, ly_do: chu(b.ly_do) };
 }
+// Nâng trần: chỉ từ trang chạy trên máy này, và phải là JSON (chặn form/text-plain từ trang khác)
+function kiemNguonNangTran(req, res) {
+  if (!cungMay(req)) { send(res, 403, { error: 'Chỉ được nâng trần từ trang chạy trên máy này.' }); return false; }
+  if (!/^application\/json/i.test(req.headers['content-type'] || '')) { send(res, 415, { error: 'Cần gửi dữ liệu dạng JSON.' }); return false; }
+  return true;
+}
 async function nangTranNgay(req, res) {
+  if (!kiemNguonNangTran(req, res)) return;
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
   const y = docYeuCauNangTran(b);
   if (y.loi) return send(res, y.loi[0], { error: y.loi[1] });
@@ -747,6 +754,7 @@ async function nangTranNgay(req, res) {
   send(res, 200, chiPhiTongHop());
 }
 async function nangTranPhieu(req, res, ma) {
+  if (!kiemNguonNangTran(req, res)) return;
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
   const y = docYeuCauNangTran(b);
   if (y.loi) return send(res, y.loi[0], { error: y.loi[1] });
