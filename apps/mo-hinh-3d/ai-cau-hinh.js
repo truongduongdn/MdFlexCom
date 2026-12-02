@@ -30,6 +30,10 @@ function kiem(c) {
   if (typeof c.ty_gia_vnd !== 'number' || !(c.ty_gia_vnd > 0)) return 'ai.json: "ty_gia_vnd" phải là số lớn hơn 0.';
   if (c.tran !== undefined) {
     if (!laObj(c.tran) || !laSo0(c.tran.ngay_vnd) || !laSo0(c.tran.phieu_vnd)) return 'ai.json: "tran" cần "ngay_vnd" và "phieu_vnd" là số không âm.';
+    // Có trần mà model không có giá thì chi phí tính 0 và trần không bao giờ chạm: từ chối cả cấu hình.
+    for (const [k, m] of Object.entries(c.muc)) {
+      if (!Object.prototype.hasOwnProperty.call(GIA, m.model)) return `ai.json: mức ${k} dùng model ${m.model} chưa có trong bảng giá, không tính được chi phí để áp trần.`;
+    }
   }
   for (const t of ['theo_phong', 'theo_vi_tri']) {
     if (c[t] === undefined) continue;

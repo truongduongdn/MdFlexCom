@@ -48,7 +48,7 @@ test('ghi so sau khi AI lam', async (t) => {
   assert.equal(dong.loai, 'lam_phieu');
   assert.equal(dong.co_cau, 'vien-gut');
   assert.equal(dong.vnd, 52000);
-  assert.equal(dong.ma_phieu, r.json.ai_chay[0]);
+  assert.equal(dong.phieu, r.json.ai_chay[0]);
 });
 
 test('cham tran ngay chan moi phieu la, CEO nang tran roi AI lam duoc', async (t) => {
@@ -146,7 +146,7 @@ test('goi y ghi so loai goi_y', async (t) => {
   assert.equal(r.json.nguon, 'claude');
   const dong = JSON.parse(fs.readFileSync(tepSo(s), 'utf8').trim().split('\n')[0]);
   assert.equal(dong.loai, 'goi_y');
-  assert.equal(dong.ma_phieu, undefined);
+  assert.equal(dong.phieu, undefined);
 });
 
 test('phieu Do khong ghi so', async (t) => {

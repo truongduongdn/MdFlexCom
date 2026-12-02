@@ -106,3 +106,17 @@ test('docCauHinhAi ai.json la thu muc bao loi doc', () => {
   assert.equal(r.cauHinh, null);
   assert.match(r.loi, /ai\.json/);
 });
+
+test('co tran ma model chua co gia bi tu choi', () => {
+  const c = MAU(); c.muc.nhanh.model = 'claude-moi-9';
+  const r = ai.docCauHinhAi(ghiMau(c));
+  assert.equal(r.cauHinh, null);
+  assert.match(r.loi, /claude-moi-9/);
+  assert.match(r.loi, /nhanh/);
+});
+
+test('khong co tran thi model chua co gia van duoc', () => {
+  const c = MAU(); c.muc.nhanh.model = 'claude-moi-9'; delete c.tran;
+  const r = ai.docCauHinhAi(ghiMau(c));
+  assert.equal(r.loi, null);
+});

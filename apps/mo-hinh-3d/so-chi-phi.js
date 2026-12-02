@@ -48,7 +48,7 @@ function taoSoChiPhi({ dir, coCau }) {
       try { ds = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { return 0; }
       for (const f of ds) {
         for (const d of docDong(path.join(dir, f))) {
-          if (d.co_cau === coCau && d.ma_phieu === ma) tong += so0(d.vnd);
+          if (d.co_cau === coCau && d.phieu === ma) tong += so0(d.vnd);
         }
       }
       return tong;

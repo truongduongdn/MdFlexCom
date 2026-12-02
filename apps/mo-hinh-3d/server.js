@@ -5,7 +5,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd } = require('./ai-cau-hinh');
+const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd, GIA } = require('./ai-cau-hinh');
 const { ngayVN, taoSoChiPhi, kiemTran } = require('./so-chi-phi');
 
 const PORT = Number(process.env.PORT) || 3200;
@@ -659,8 +659,9 @@ async function goiClaude(system, content, tuyChon) {
   const text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
   let kq; try { kq = JSON.parse(text); } catch { throw new Error('Claude trả về không đúng định dạng JSON.'); }
   const u = j.usage || {};
-  const usd = tinhUsd(j.model, u) || tinhUsd(model, u);
-  return { kq, model: j.model, usage: { vao: u.input_tokens || 0, ra: u.output_tokens || 0, doc_dem: u.cache_read_input_tokens || 0, ghi_dem: u.cache_creation_input_tokens || 0 }, chi_phi_usd: usd };
+  const usd = tinhUsd(j.model, u) || tinhUsd(model, u); // model API trả chưa có giá: tính theo giá model đã yêu cầu
+  const giaLa = !Object.prototype.hasOwnProperty.call(GIA, j.model) && !Object.prototype.hasOwnProperty.call(GIA, model);
+  return { kq, model: j.model, usage: { vao: u.input_tokens || 0, ra: u.output_tokens || 0, doc_dem: u.cache_read_input_tokens || 0, ghi_dem: u.cache_creation_input_tokens || 0 }, chi_phi_usd: usd, gia_la: giaLa };
 }
 
 const loiCauHinhAi = (loi) => `Cấu hình AI (ai.json) lỗi: ${loi}`;
@@ -783,8 +784,9 @@ async function chayAI(cfg, v, ma, mucChon, cauHinh) {
   let r, loi, loiSo;
   try { r = await goiClaude(heThongChuyenVien(cfg, v), noiDungPhieu(p0), mucChon.muc ? { model: mucChon.model, effort: mucChon.effort } : undefined); } catch (e) { loi = e.message; }
   if (r) { // tiền đã tiêu: ghi sổ ngay, trước mọi bước khác
-    try { ghiSoChiPhi(cauHinh, { loai: 'lam_phieu', ma_phieu: ma, muc: mucChon.muc, model: r.model, effort: mucChon.effort, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); }
+    try { ghiSoChiPhi(cauHinh, { loai: 'lam_phieu', phieu: ma, ...(r.gia_la ? { loi_gia: 'model chưa có giá' } : {}), muc: mucChon.muc, model: r.model, effort: mucChon.effort, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); }
     catch (e) { loiSo = e.message; console.error('Không ghi được sổ chi phí AI:', e.message); }
+    if (cauHinh && r.gia_la) { loiSo = (loiSo ? loiSo + '; ' : '') + `model ${r.model} chưa có giá, chi phí ghi 0`; console.error('Model chưa có giá:', r.model); }
   }
   const p = docPhieu(ma) || p0; // đọc lại vì phiếu có thể đã đổi trong lúc chờ
   delete p.ai_dang_lam;
@@ -1050,7 +1052,7 @@ async function goiYGiaoViec(req, res) {
   ].filter(Boolean).join('\n');
   try {
     const r = await goiClaude(system, [{ type: 'text', text: user }], { schema: SCHEMA_GOI_Y, effort: 'medium', max_tokens: 6000, cho_phut: 3, ...(cauHinhAi.cauHinh ? { model: mucGoiY(cauHinhAi.cauHinh).model, effort: mucGoiY(cauHinhAi.cauHinh).effort } : {}) });
-    try { const m = cauHinhAi.cauHinh && mucGoiY(cauHinhAi.cauHinh); ghiSoChiPhi(cauHinhAi.cauHinh, { loai: 'goi_y', muc: m ? m.muc : null, model: r.model, effort: m ? m.effort : null, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); } catch (e) { console.error('Không ghi được sổ chi phí AI:', e.message); }
+    try { const m = cauHinhAi.cauHinh && mucGoiY(cauHinhAi.cauHinh); ghiSoChiPhi(cauHinhAi.cauHinh, { loai: 'goi_y', ...(r.gia_la ? { loi_gia: 'model chưa có giá' } : {}), muc: m ? m.muc : null, model: r.model, effort: m ? m.effort : null, vao: r.usage.vao, ra: r.usage.ra, doc_dem: r.usage.doc_dem, ghi_dem: r.usage.ghi_dem, usd: r.chi_phi_usd }); } catch (e) { console.error('Không ghi được sổ chi phí AI:', e.message); }
     const g = r.kq;
     if (g.cong !== 'Không có' && !cfg.cong_ceo.includes(g.cong)) g.cong = 'Không có';
     send(res, 200, { nguon: 'claude', model: r.model, chi_phi_usd: r.chi_phi_usd, goi_y: g });

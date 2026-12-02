@@ -19,9 +19,9 @@ test('so ghi va cong theo co cau', () => {
   const dir = path.join(dirTam(), 'con');
   const vg = taoSoChiPhi({ dir, coCau: 'vien-gut' });
   const md = taoSoChiPhi({ dir, coCau: 'mdflex' });
-  vg.ghi({ luc: LUC, ma_phieu: 'PH-0001', vnd: 1000, usd: 0.04 });
-  vg.ghi({ luc: LUC, ma_phieu: 'PH-0001', vnd: 2000, usd: 0.08 });
-  md.ghi({ luc: LUC, ma_phieu: 'PH-0001', vnd: 5000, usd: 0.2 });
+  vg.ghi({ luc: LUC, phieu: 'PH-0001', vnd: 1000, usd: 0.04 });
+  vg.ghi({ luc: LUC, phieu: 'PH-0001', vnd: 2000, usd: 0.08 });
+  md.ghi({ luc: LUC, phieu: 'PH-0001', vnd: 5000, usd: 0.2 });
   fs.appendFileSync(path.join(dir, NGAY + '.jsonl'), 'dong hong\n');
   const t = vg.tongNgay(NGAY);
   assert.equal(t.vnd, 3000);
@@ -36,7 +36,7 @@ test('kiemTran ngay va phieu', () => {
   const so = taoSoChiPhi({ dir, coCau: 'vien-gut' });
   const tran = { ngay_vnd: 3000, phieu_vnd: 10000 };
   assert.equal(kiemTran({ so, tran, tranPhieu: 10000, maPhieu: 'PH-0001', ngay: NGAY }), null);
-  so.ghi({ luc: LUC, ma_phieu: 'PH-0001', vnd: 3000, usd: 0.1 });
+  so.ghi({ luc: LUC, phieu: 'PH-0001', vnd: 3000, usd: 0.1 });
   assert.deepEqual(kiemTran({ so, tran, ngay: NGAY }), { loai: 'ngay', da_tieu_vnd: 3000, tran_vnd: 3000 });
   so.nangTranNgay({ ngay: NGAY, them_vnd: 1000, ly_do: 'can them', ai: 'sep', luc: LUC });
   assert.equal(so.themNgay(NGAY), 1000);
