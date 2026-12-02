@@ -1330,7 +1330,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && u === '/api/thiet-ke') return lichSu(res);
     if (req.method === 'POST' && u === '/api/thiet-ke') return await thietKe(req, res);
     if (req.method === 'GET' && u === '/api/phong') return send(res, 200, phongCfg());
-    if (req.method === 'GET' && u === '/api/quy-dinh') return send(res, 200, tomTatQuyDinh(QD_DIR, (phongCfg().phong || []).map((p) => ({ id: p.id, ten: p.ten }))));
+    if (req.method === 'GET' && u === '/api/quy-dinh') return send(res, 200, !fs.existsSync(path.join(CO_CAU_DIR, 'ai.json')) && !fs.existsSync(QD_DIR) ? { dong: null, loi: [] } : tomTatQuyDinh(QD_DIR, (phongCfg().phong || []).map((p) => ({ id: p.id, ten: p.ten }))));
     if (req.method === 'GET' && u === '/co-cau.js') return coCauJs(res);
     if (req.method === 'GET' && u === '/api/co-cau') { const c = phongCfg() || {}; return send(res, 200, { id: CO_CAU, la_mdflex: LA_MDFLEX, ten: toChuc(c).ten, tep: path.relative(ROOT, PHONG_FILE).replace(/\\/g, '/'), so_phong: (c.phong || []).length, co_canvas: !!canvas() }); }
     if (req.method === 'GET' && u === '/api/phieu') return dsPhieu(res, new URL(req.url, 'http://x').searchParams.get('phong'));

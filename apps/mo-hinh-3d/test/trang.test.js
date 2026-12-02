@@ -52,3 +52,12 @@ test('trang AI dot 1: muc AI, chi phi, quy dinh', async (t) => {
     hopLe(r.text);
   });
 });
+
+test('quy dinh chi hien khi co cau da cau hinh AI', async (t) => {
+  const md = await khoiDong();
+  t.after(() => md.dung());
+  const vg = await khoiDong({ coCau: 'vien-gut' });
+  t.after(() => vg.dung());
+  assert.equal((await md.goi('/api/quy-dinh')).json.dong, null);
+  assert.ok(Array.isArray((await vg.goi('/api/quy-dinh')).json.dong));
+});
