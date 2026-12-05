@@ -108,7 +108,7 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
     <textarea id="cauHoi" maxlength="4000" placeholder="Ví dụ: Điều kiện để hồ sơ bệnh án điện tử thay thế bệnh án giấy là gì? Nêu rõ điều khoản."></textarea>
     <div class="hang">
       <button class="btn primary" type="button" id="hoi">Hỏi thư viện</button>
-      <span class="sub">Ctrl + Enter để gửi · thường mất 15–60 giây</span>
+      <span class="sub">Ctrl + Enter để gửi · thường mất 30 giây – 2 phút</span>
     </div>
     <p class="loi" id="loi" role="alert" hidden></p>
   </section>
@@ -118,7 +118,7 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
       <h2 id="hKq" style="margin:0">Trả lời</h2>
       <button class="btn small" type="button" id="chep">Sao chép kèm nguồn</button>
     </div>
-    <div class="cho" id="cho" hidden><span class="vong" aria-hidden="true"></span><span>Đang hỏi NotebookLM…</span></div>
+    <div class="cho" id="cho" hidden><span class="vong" aria-hidden="true"></span><span id="choChu">Đang hỏi NotebookLM…</span></div>
     <div class="tra-loi" id="traLoi"></div>
     <h3 style="font-size:16px;margin:24px 0 8px" id="hTrich">Trích dẫn nguyên văn</h3>
     <p class="sub" style="margin-bottom:12px">Đối chiếu từng ý trong câu trả lời với đoạn trích. NotebookLM đôi khi gắn trích dẫn lệch đoạn hoặc để trống; khi đoạn trích không khớp ý được viện dẫn, bấm "Xem toàn văn" và tìm đúng điều khoản trước khi dùng.</p>
@@ -250,12 +250,12 @@ async function hoi(){
   const q=$("#cauHoi").value.trim(), loi=$("#loi");
   loi.hidden=true;
   if(!q){ loi.textContent="Chưa nhập câu hỏi."; loi.hidden=false; $("#cauHoi").focus(); return; }
-  $("#hoi").disabled=true; $("#kq").hidden=false; $("#cho").hidden=false; $("#traLoi").replaceChildren(); $("#trich").replaceChildren(); $("#chep").hidden=true; $("#nguon").hidden=true;
+  $("#hoi").disabled=true; $("#kq").hidden=false; $("#cho").hidden=false; const batDau=Date.now(); const dem=setInterval(()=>{ const g=Math.round((Date.now()-batDau)/1000); $("#choChu").textContent=`Đang hỏi NotebookLM… ${g} giây${g>=90?" · câu hỏi dài hoặc đang chờ câu trước, vui lòng đợi thêm":""}`; },1000); $("#traLoi").replaceChildren(); $("#trich").replaceChildren(); $("#chep").hidden=true; $("#nguon").hidden=true;
   try{
     KQ=await api("/api/phap-ly/hoi",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({cau_hoi:q})});
     KQ.cau_hoi=q; veTraLoi(KQ.tra_loi); veTrich(); $("#chep").hidden=false;
   }catch(e){ $("#kq").hidden=true; loi.textContent=e.message; loi.hidden=false; if(/đăng nhập/i.test(e.message)) kiemTra(); }
-  $("#cho").hidden=true; $("#hoi").disabled=false;
+  clearInterval(dem); $("#choChu").textContent="Đang hỏi NotebookLM…"; $("#cho").hidden=true; $("#hoi").disabled=false;
 }
 $("#hoi").addEventListener("click",hoi);
 $("#cauHoi").addEventListener("keydown",e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); hoi(); } });
