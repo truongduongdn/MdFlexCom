@@ -63,7 +63,15 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
 .cho .vong{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:999px}
 @media (prefers-reduced-motion:no-preference){.cho .vong{animation:xoay 1s linear infinite}}
 @keyframes xoay{to{transform:rotate(360deg)}}
-.tra-loi{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;max-width:72ch}
+.tra-loi{overflow-wrap:anywhere;font-size:15px}
+.tra-loi p,.tra-loi ul,.tra-loi ol{max-width:72ch;margin:0 0 12px}
+.tra-loi h3,.tra-loi h4{font-size:16px;margin:20px 0 8px}
+.tra-loi hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+.bang{overflow-x:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-btn)}
+.bang table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+.bang th,.bang td{min-width:96px;padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.bang th{background:var(--surface);font-weight:600}
+.bang tr:last-child td{border-bottom:0}
 .so{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;margin:0 2px;border:1px solid var(--accent);border-radius:999px;background:var(--accent-soft);color:var(--ink);font-family:var(--f-mono);font-size:11px;cursor:pointer;vertical-align:1px}
 .trich{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .trich li{border:1px solid var(--line);border-radius:var(--r-btn);padding:12px 16px;scroll-margin-top:16px}
@@ -72,7 +80,7 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
 .trich .ten{font-weight:600;overflow-wrap:anywhere}
 .trich blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--surface);border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .toan-van{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:60vh;overflow:auto;background:var(--surface);border-radius:var(--r-btn);padding:16px;margin-top:12px}
-.toan-van mark{background:var(--brand-accent-soft);color:var(--ink);outline:2px solid var(--brand-accent)}
+.toan-van mark{background:var(--brand-accent-soft);color:var(--ink);box-shadow:inset 3px 0 0 var(--brand-accent);padding:0 2px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:var(--r-btn);max-width:calc(100vw - 32px);z-index:10}
 @media (max-width:560px){ .card{padding:16px} }
 </style>
@@ -112,7 +120,7 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
     <div class="cho" id="cho" hidden><span class="vong" aria-hidden="true"></span><span>Đang hỏi NotebookLM…</span></div>
     <div class="tra-loi" id="traLoi"></div>
     <h3 style="font-size:16px;margin:24px 0 8px" id="hTrich">Trích dẫn nguyên văn</h3>
-    <p class="sub" style="margin-bottom:12px">Đối chiếu từng ý trong câu trả lời với đoạn trích. Bấm "Xem toàn văn" để mở nguyên văn văn bản.</p>
+    <p class="sub" style="margin-bottom:12px">Đối chiếu từng ý trong câu trả lời với đoạn trích. NotebookLM đôi khi gắn trích dẫn lệch đoạn hoặc để trống; khi đoạn trích không khớp ý được viện dẫn, bấm "Xem toàn văn" và tìm đúng điều khoản trước khi dùng.</p>
     <ol class="trich" id="trich"></ol>
   </section>
 
@@ -150,14 +158,51 @@ async function kiemTra(){
 }
 kiemTra();
 
+// Markdown tối giản của NotebookLM (tiêu đề, bảng, danh sách, **đậm**, *nghiêng*, [n]) → DOM.
+// Chỉ dùng textContent/createElement: nội dung từ ngoài không bao giờ thành HTML.
+function noiDong(cha,text){
+  const co=new Set(KQ.trich_dan.map(t=>t.so));
+  String(text).split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\d+(?:\s*[,–-]\s*\d+)*\])/).forEach(p=>{
+    if(!p) return;
+    let m;
+    if((m=/^\*\*([^*]+)\*\*$/.exec(p))){ const b=document.createElement("strong"); noiDong(b,m[1]); cha.append(b); return; }
+    if((m=/^\*([^*]+)\*$/.exec(p))){ const i=document.createElement("em"); noiDong(i,m[1]); cha.append(i); return; }
+    if((m=/^\[([\d\s,–-]+)\]$/.exec(p))){
+      const ds=[]; m[1].split(/\s*,\s*/).forEach(x=>{ const r=/^(\d+)\s*[–-]\s*(\d+)$/.exec(x); if(r){ for(let k=+r[1];k<=+r[2]&&k-r[1]<30;k++) ds.push(k); } else if(/^\d+$/.test(x)) ds.push(+x); });
+      if(ds.length&&ds.every(n=>co.has(n))){ ds.forEach(n=>{ const b=document.createElement("button"); b.type="button"; b.className="so"; b.textContent=n; b.setAttribute("aria-label","Xem trích dẫn "+n); b.addEventListener("click",()=>sangTrich(n)); cha.append(b); }); return; }
+    }
+    cha.append(document.createTextNode(p));
+  });
+}
 function veTraLoi(text){
   const box=$("#traLoi"); box.replaceChildren();
-  const co=new Set(KQ.trich_dan.map(t=>t.so));
-  String(text).split(/(\[\d+\])/).forEach(p=>{
-    const m=/^\[(\d+)\]$/.exec(p);
-    if(m&&co.has(Number(m[1]))){ const b=document.createElement("button"); b.type="button"; b.className="so"; b.textContent=m[1]; b.setAttribute("aria-label","Xem trích dẫn "+m[1]); b.addEventListener("click",()=>sangTrich(Number(m[1]))); box.append(b); }
-    else box.append(document.createTextNode(p));
-  });
+  const dong=String(text).replace(/\r\n?/g,"\n").split("\n");
+  let i=0, ds=null, doan=[];
+  const xongDoan=()=>{ if(doan.length){ const p=document.createElement("p"); noiDong(p,doan.join(" ")); box.append(p); doan=[]; } };
+  const xongDs=()=>{ ds=null; };
+  const oBang=(l)=>l.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
+  while(i<dong.length){
+    const l=dong[i]; let m;
+    if(!l.trim()){ xongDoan(); xongDs(); i++; continue; }
+    if(/^\s*(-{3,}|\*{3,})\s*$/.test(l)){ xongDoan(); xongDs(); box.append(document.createElement("hr")); i++; continue; }
+    if((m=/^(#{1,6})\s+(.*)$/.exec(l))){ xongDoan(); xongDs(); const h=document.createElement(m[1].length<=2?"h3":"h4"); noiDong(h,m[2]); box.append(h); i++; continue; }
+    if(/^\s*\|/.test(l)&&i+1<dong.length&&/^\s*\|?\s*:?-{2,}/.test(dong[i+1])){
+      xongDoan(); xongDs();
+      const wrap=document.createElement("div"); wrap.className="bang"; const tb=document.createElement("table");
+      const tr=document.createElement("tr"); oBang(l).forEach(c=>{ const th=document.createElement("th"); th.scope="col"; noiDong(th,c); tr.append(th); });
+      const thead=document.createElement("thead"); thead.append(tr); tb.append(thead);
+      const tbody=document.createElement("tbody"); i+=2;
+      while(i<dong.length&&/^\s*\|/.test(dong[i])){ const r=document.createElement("tr"); oBang(dong[i]).forEach(c=>{ const td=document.createElement("td"); noiDong(td,c); r.append(td); }); tbody.append(r); i++; }
+      tb.append(tbody); wrap.append(tb); box.append(wrap); continue;
+    }
+    if((m=/^\s*([-*•]|\d+[.)])\s+(.*)$/.exec(l))){
+      xongDoan(); const loai=/\d/.test(m[1])?"OL":"UL";
+      if(!ds||ds.tagName!==loai){ ds=document.createElement(loai.toLowerCase()); box.append(ds); }
+      const li=document.createElement("li"); noiDong(li,m[2]); ds.append(li); i++; continue;
+    }
+    xongDs(); doan.push(l.trim()); i++;
+  }
+  xongDoan();
 }
 function sangTrich(so){
   document.querySelectorAll("#trich li").forEach(li=>li.classList.toggle("sang",Number(li.dataset.so)===so));
