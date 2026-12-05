@@ -67,6 +67,21 @@ test('trang AI dot 1: muc AI, chi phi, quy dinh', async (t) => {
     assert.ok((await s.goi('/giao-viec.html')).text.includes('href="/phap-ly.html"'));
   });
 
+  await t.test('Soan Dau vao tu duong dan o Giao viec va Giao mot dot', async () => {
+    const js = await s.goi('/dau-vao-duong-dan.js');
+    assert.equal(js.status, 200);
+    for (const x of ['/api/dau-vao/tu-duong-dan', 'Đọc và soạn', 'Thêm vào Đầu vào', 'textContent']) assert.ok(js.text.includes(x), 'script thiếu ' + x);
+    assert.ok(!/innerHTML\s*=/.test(js.text), 'không chèn HTML từ máy chủ');
+    assert.doesNotThrow(() => new Function(js.text));
+    for (const [trang, o] of [['/giao-viec.html', '#dau_vao'], ['/dieu-hanh.html', '#gVao']]) {
+      const h = (await s.goi(trang)).text;
+      assert.ok(h.includes('<script src="/dau-vao-duong-dan.js"></script>'), trang + ' chưa nạp script');
+      assert.ok(h.includes('Soạn từ đường dẫn'), trang + ' thiếu nút');
+      assert.ok(h.includes(`data-soan-dv="${o}"`), trang + ' nút chưa gắn ô ' + o);
+      hopLe(h);
+    }
+  });
+
   await t.test('ceo co the chi phi va quy dinh', async () => {
     const r = await s.goi('/ceo.html');
     for (const api of ['/api/ai/chi-phi', '/api/ai/tran/ngay', '/ai-tran', '/api/quy-dinh']) assert.ok(r.text.includes(api), 'thiếu ' + api);

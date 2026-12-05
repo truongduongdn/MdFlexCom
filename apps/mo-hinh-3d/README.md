@@ -153,6 +153,15 @@ notebooklm -p thu-vien auth check --test
 
 Lệnh đăng nhập mở một cửa sổ trình duyệt; người dùng tự đăng nhập. Phiên lưu ở `~/.notebooklm/profiles/thu-vien/` — có quyền như toàn bộ tài khoản thư viện, không chép đi nơi khác. Khi phiên hết, vào **Hồ sơ của tôi → Thư viện pháp lý → Đăng nhập lại**.
 
+## Soạn Đầu vào từ đường dẫn
+
+Nút **Soạn từ đường dẫn** cạnh ô Đầu vào (trang Giao việc và form Giao một đợt ở Buồng điều hành). Dán link trang web, trang văn bản, tệp PDF hoặc Google Docs/Sheets/Drive để chế độ "ai có link đều xem được". Máy chủ tải tài liệu (`doc-duong-dan.js`), Claude soạn Đầu vào bám mục tiêu, ghi nguồn từng ý; CEO xem trước rồi mới thêm vào ô. Thiết kế: `thiet-ke/dau-vao-tu-duong-dan.md`.
+
+- Chặn đường dẫn trỏ vào máy/mạng nội bộ; tối đa 15 MB, 30 giây; văn bản cắt ở 150.000 ký tự.
+- Mức dữ liệu Đỏ không gửi Claude. Chi phí ghi sổ với `loai: doc_duong_dan`, tính vào trần ngày.
+- Một số trang luật (vbpl.vn, thuvienphapluat.vn) chặn máy đọc tự động (mã 403); hệ thống báo rõ để CEO tải tệp về hoặc dán nội dung. `moh.gov.vn` dùng cấu hình mã hoá cũ nên không tải được.
+- `DOC_DUONG_DAN_CHO_NOI_BO=1` chỉ dùng trong kiểm thử (cho phép tải từ 127.0.0.1). Không đặt biến này khi chạy thật.
+
 ## Thiết kế AI hoạt động thế nào
 
 1. Trình duyệt gửi `POST /api/thiet-ke` với vùng giao diện và mô tả yêu cầu.

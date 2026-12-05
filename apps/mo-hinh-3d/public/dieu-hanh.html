@@ -154,9 +154,12 @@ dl.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;margin:0} dl.kv 
 </div>
 
 <script src="/co-cau.js"></script>
+<script src="/dau-vao-duong-dan.js"></script>
 <script>
 (async function(){
 const $=s=>document.querySelector(s);
+// Ngữ cảnh cho nút "Soạn từ đường dẫn" ở form Giao một đợt
+window.LAY_DAU_VAO={"#gVao":()=>({muc_tieu:$("#gMt").value,dau_ra:$("#gRa").value,tieu_chi:$("#gTc").value.split("\n").map(s=>s.trim()).filter(Boolean),muc_du_lieu:$("#gMdl").value})};
 // Nhãn cho phản hồi Agent tự ghi (thiet-ke/agent-tu-phan-hoi.md)
 const tuDong=r=>r&&r.tu_dong?' <span class="tag" title="Agent tự ghi từ việc đã xảy ra">tự động</span>':"";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -320,6 +323,7 @@ function veFormGiao(m){
     ${kh.length?`<label class="field"><span>Theo mốc kế hoạch (điền sẵn hạn, đơn vị)</span><select id="gMoc"><option value="">Không theo mốc</option>${kh.map(x=>`<option value="${esc(m.ke_hoach.indexOf(x))}">${esc(x.ten)} · ${ngayVN(x.han)}${x.don_vi?" · "+esc(tenDV(x.don_vi)):""}</option>`).join("")}</select></label>`:""}
     <label class="field"><span>Mục tiêu đợt</span><textarea id="gMt">${esc(m.ket_qua_can_dat||m.ten)}</textarea></label>
     <label class="field"><span>Đầu vào</span><textarea id="gVao">Không có</textarea></label>
+    <div><button type="button" class="btn" data-soan-dv="#gVao" title="AI đọc tài liệu từ đường dẫn và soạn Đầu vào kèm nguồn">Soạn từ đường dẫn</button></div>
     <label class="field"><span>Đầu ra</span><textarea id="gRa"></textarea></label>
     <label class="field"><span>Tiêu chí nghiệm thu (mỗi dòng một tiêu chí)</span><textarea id="gTc">${esc(tc)}</textarea></label>
     <div class="row3"><label class="field"><span>Ưu tiên</span><select id="gUt"><option>P1</option><option selected>P2</option><option>P3</option></select></label>

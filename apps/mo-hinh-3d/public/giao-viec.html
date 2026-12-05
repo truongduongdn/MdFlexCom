@@ -160,6 +160,7 @@ section.list h2{font-size:22px;margin:0 0 4px}
 
       <label class="field"><span>Mô tả, bối cảnh, đầu vào</span>
         <textarea id="dau_vao" name="dau_vao" placeholder="Bối cảnh, dữ liệu có sẵn, ai liên quan, điều cần tránh…"></textarea></label>
+      <div><button type="button" class="btn" data-soan-dv="#dau_vao" title="AI đọc tài liệu từ đường dẫn và soạn Đầu vào kèm nguồn">Soạn từ đường dẫn</button></div>
 
       <span class="field" style="margin-bottom:4px"><span>Tệp yêu cầu</span></span>
       <div class="drop" id="drop" role="button" tabindex="0" aria-label="Kéo thả tệp hoặc bấm để chọn tệp">
@@ -231,10 +232,13 @@ section.list h2{font-size:22px;margin:0 0 4px}
 </div>
 
 <script src="/co-cau.js"></script>
+<script src="/dau-vao-duong-dan.js"></script>
 <script>
 fetch("/api/tai-khoan").then(r=>r.json()).then(t=>{ const a=document.getElementById("acct"); if(!a||!t.email||t.email==="Không có") return; a.innerHTML="Người giao: <b></b> · <span></span>"; a.querySelector("b").textContent=t.vai; a.querySelector("span").textContent=t.email; a.hidden=false; }).catch(()=>{});
 (async function(){
 const $=s=>document.querySelector(s);
+// Ngữ cảnh cho nút "Soạn từ đường dẫn"
+window.LAY_DAU_VAO={"#dau_vao":()=>({muc_tieu:$("#muc_tieu").value,dau_ra:$("#dau_ra").value,tieu_chi:$("#tieu_chi").value.split("\n").map(s=>s.trim()).filter(Boolean),muc_du_lieu:$("#muc_du_lieu").value})};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(m,err){ const t=document.createElement("div"); t.className="toast"+(err?" err":""); t.setAttribute("role","status"); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),4000); }
 async function api(u,o){ const r=await fetch(u,o); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||("Lỗi "+r.status)); return j; }
