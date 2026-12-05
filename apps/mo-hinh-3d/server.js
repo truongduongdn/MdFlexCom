@@ -8,6 +8,7 @@ const path = require('path');
 const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd, GIA } = require('./ai-cau-hinh');
 const { ngayVN, taoSoChiPhi, kiemTran } = require('./so-chi-phi');
 const { docQuyDinh, hieuLuc, napChoPhong, tomTatQuyDinh } = require('./quy-dinh');
+const { docCauHinhPhapLy, taoTroLyPhapLy } = require('./phap-ly');
 
 const PORT = Number(process.env.PORT) || 3200;
 const HOST = '127.0.0.1';
@@ -1328,6 +1329,66 @@ const mucTieu = require('./muc-tieu')({
   ROOT, CO_CAU, phongCfg, danhBa, tatCaPhieu, docPhieu, ghiPhieu, kemChiSo, readBody, send, taoChuoiGiaoViec, toChuc
 });
 
+// ---------- Tra cứu pháp lý qua NotebookLM (thiet-ke/tra-cuu-phap-ly-notebooklm.md) ----------
+// Cấu hình <cơ cấu>/phap-ly.json; không có tệp = tắt. Phiên Google ở ~/.notebooklm (ngoài repo).
+const PL_CMD = process.env.NOTEBOOKLM_CMD || 'notebooklm';
+let troLyPL = null; // { khoa, tl }
+function phapLy() {
+  const c = docCauHinhPhapLy(CO_CAU_DIR);
+  if (!c.cauHinh) return { ...c, tl: null };
+  const khoa = JSON.stringify(c.cauHinh);
+  if (!troLyPL || troLyPL.khoa !== khoa) troLyPL = { khoa, tl: taoTroLyPhapLy({ cauHinh: c.cauHinh, cmd: PL_CMD }) };
+  return { ...c, tl: troLyPL.tl };
+}
+// Sổ câu hỏi: data/phap-ly/YYYY-MM-DD.jsonl (ngày VN). Không ghi câu trả lời.
+function ghiSoPhapLy(dong) {
+  const dir = path.join(ROOT, 'data', 'phap-ly');
+  try { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, ngayVN(new Date()) + '.jsonl'), JSON.stringify({ luc: new Date().toISOString(), co_cau: CO_CAU, ...dong }) + '\n'); }
+  catch (e) { console.error('Không ghi được sổ tra cứu pháp lý: ' + e.message); }
+}
+// Hỏi/xem nguồn/đăng nhập = gửi ra ngoài hoặc mở phiên: chỉ từ trang trên máy này; POST phải là JSON.
+function kiemNguonPhapLy(req, res, canJson) {
+  if (!cungMay(req)) { send(res, 403, { error: 'Chỉ tra cứu pháp lý từ trang chạy trên máy này.' }); return false; }
+  if (canJson && !/^application\/json/i.test(req.headers['content-type'] || '')) { send(res, 415, { error: 'Cần gửi dữ liệu dạng JSON.' }); return false; }
+  return true;
+}
+async function ttPhapLy(res, moi) {
+  const p = phapLy();
+  if (!p.cauHinh) return send(res, 200, { cau_hinh: false, loi: p.loi });
+  const tt = await p.tl.trangThai({ moi });
+  send(res, 200, { cau_hinh: true, ten_so: p.cauHinh.ten_so, notebook_id: p.cauHinh.notebook_id, profile: p.cauHinh.profile, ...tt });
+}
+async function hoiPhapLy(req, res) {
+  if (!kiemNguonPhapLy(req, res, true)) return;
+  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const p = phapLy();
+  if (!p.cauHinh) return send(res, 404, { error: p.loi || 'Cơ cấu này chưa cấu hình thư viện pháp lý (phap-ly.json).' });
+  const cauHoi = chu(b.cau_hoi);
+  try {
+    const kq = await p.tl.hoi(cauHoi);
+    ghiSoPhapLy({ cau_hoi: cauHoi, ok: true, so_trich_dan: kq.trich_dan.length, loi: 'Không có' });
+    send(res, 200, { ten_so: p.cauHinh.ten_so, ...kq });
+  } catch (e) {
+    // Câu bị chặn vì dữ liệu cá nhân: không ghi nguyên văn vào sổ
+    ghiSoPhapLy({ cau_hoi: e.status === 422 ? '(đã chặn: dữ liệu cá nhân)' : cauHoi, ok: false, so_trich_dan: 0, loi: e.message });
+    send(res, e.status || 500, { error: e.message });
+  }
+}
+async function nguonPhapLy(req, res, id) {
+  if (!kiemNguonPhapLy(req, res, false)) return;
+  const p = phapLy();
+  if (!p.cauHinh) return send(res, 404, { error: p.loi || 'Cơ cấu này chưa cấu hình thư viện pháp lý (phap-ly.json).' });
+  try { send(res, 200, await p.tl.docNguon(id)); } catch (e) { send(res, e.status || 500, { error: e.message }); }
+}
+async function dangNhapPhapLy(req, res) {
+  if (!kiemNguonPhapLy(req, res, true)) return;
+  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  const p = phapLy();
+  if (!p.cauHinh) return send(res, 404, { error: p.loi || 'Cơ cấu này chưa cấu hình thư viện pháp lý (phap-ly.json).' });
+  try { p.tl.dangNhapLai(chu(b.email)); } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+  send(res, 202, { ok: true, thong_bao: 'Đã mở cửa sổ đăng nhập trên máy này. Đăng nhập tài khoản thư viện trong cửa sổ đó, xong bấm Kiểm tra lại.' });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const u = req.url.split('?')[0];
@@ -1363,6 +1424,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u === '/api/ai/tran/ngay') return await nangTranNgay(req, res);
     if (req.method === 'GET' && u === '/api/ai') return send(res, 200, ttKhoa());
     if (req.method === 'GET' && u === '/api/tai-khoan') return send(res, 200, taiKhoan());
+    if (req.method === 'GET' && u === '/api/phap-ly') return await ttPhapLy(res, new URL(req.url, 'http://x').searchParams.get('moi') === '1');
+    if (req.method === 'POST' && u === '/api/phap-ly/hoi') return await hoiPhapLy(req, res);
+    if (req.method === 'POST' && u === '/api/phap-ly/dang-nhap') return await dangNhapPhapLy(req, res);
+    const mPl = /^\/api\/phap-ly\/nguon\/([A-Za-z0-9-]{1,80})$/.exec(u);
+    if (req.method === 'GET' && mPl) return await nguonPhapLy(req, res, mPl[1]);
     if (req.method === 'POST' && u === '/api/ai/khoa') return await ganKhoa(req, res);
     if (req.method === 'DELETE' && u === '/api/ai/khoa') return goKhoa(req, res);
     const mPh = /^\/api\/phieu\/(PH-\d{4,})\/phan-hoi$/.exec(u);

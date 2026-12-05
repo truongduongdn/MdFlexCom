@@ -24,7 +24,8 @@ async function khoiDong({ coCau, tmp, env: envThem } = {}) {
   }
   const port = await congTrong();
   const env = { ...process.env, PORT: String(port) };
-  for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'PERPLEXITY_API_KEY', 'PERPLEXITY_API_URL', 'CO_CAU']) delete env[k];
+  for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'PERPLEXITY_API_KEY', 'PERPLEXITY_API_URL', 'CO_CAU', 'NLM_GIA', 'NLM_GIA_LOG']) delete env[k];
+  env.NOTEBOOKLM_CMD = path.join(__dirname, 'notebooklm-gia.js'); // không bao giờ gọi NotebookLM thật trong kiểm thử
   if (coCau) env.CO_CAU = coCau;
   Object.assign(env, envThem || {});
   const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });

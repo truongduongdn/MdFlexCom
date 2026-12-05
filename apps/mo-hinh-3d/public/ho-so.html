@@ -72,6 +72,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:12px
     <div><h1>Hồ sơ của tôi</h1><span>Tài khoản và cấu hình dùng chung cho mọi phòng</span></div>
   </div>
   <nav class="tools" aria-label="Trang khác">
+    <a class="btn" href="/phap-ly.html">Tra cứu pháp lý</a>
     <a class="btn" href="/giao-viec.html">Giao việc</a>
     <a class="btn" href="/ceo.html">Bảng CEO</a>
     <a class="btn" href="/">Mô hình công ty</a>
@@ -101,6 +102,23 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:12px
     </div>
     <p class="sub" style="margin:12px 0 0">Khoá chỉ giữ trong bộ nhớ máy chủ trên máy này, không ghi ra tệp. Chạy lại máy chủ thì phải gắn lại, hoặc đặt biến môi trường ANTHROPIC_API_KEY để giữ lâu dài.</p>
     <ul class="muc" id="muc" hidden aria-label="Các mức AI"></ul>
+  </section>
+  <section class="card" id="phap-ly" aria-labelledby="hPl" hidden>
+    <h2 id="hPl">Cấu hình · Thư viện pháp lý (NotebookLM)</h2>
+    <p class="sub">Hệ thống hỏi sổ NotebookLM bằng một tài khoản Google riêng cho thư viện. Phiên đăng nhập lưu trên máy này, ngoài thư mục dự án.</p>
+    <p class="kstate" id="plState" role="status"><i></i><span>Đang kiểm tra…</span></p>
+    <dl class="kv" style="margin-bottom:16px">
+      <dt>Sổ</dt><dd id="plSo">Không có</dd>
+      <dt>Hồ sơ đăng nhập</dt><dd id="plProfile">Không có</dd>
+    </dl>
+    <label class="field" id="plEmailBox"><span>Email tài khoản thư viện</span>
+      <input type="email" id="plEmail" placeholder="thuvien.vgc@gmail.com" autocomplete="off" spellcheck="false" style="font-family:var(--f-body)"></label>
+    <div class="krow">
+      <a class="btn primary" href="/phap-ly.html" id="plMo">Mở Tra cứu pháp lý</a>
+      <button class="btn" type="button" id="plKiem">Kiểm tra lại</button>
+      <button class="btn" type="button" id="plDang">Đăng nhập lại</button>
+    </div>
+    <p class="sub" style="margin:12px 0 0">Đăng nhập lại mở một cửa sổ trình duyệt trên máy này. Bạn tự đăng nhập tài khoản thư viện trong đó, hệ thống không thấy mật khẩu.</p>
   </section>
 </main>
 
@@ -145,6 +163,29 @@ $("#kGan").addEventListener("click",ganKhoa);
 $("#kInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); ganKhoa(); } });
 $("#kGo").addEventListener("click",async()=>{
   try{ AI=await api("/api/ai/khoa",{method:"DELETE"}); veAI(); toast("Đã gỡ khoá gắn trên trang"); }catch(e){ toast(e.message,true); }
+});
+
+async function veThuVien(moi){
+  let t; try{ t=await api("/api/phap-ly"+(moi?"?moi=1":"")); }catch(_){ return; }
+  if(!t.cau_hinh){ $("#phap-ly").hidden=true; return; }
+  $("#phap-ly").hidden=false;
+  const st=$("#plState"), ok=t.ket_noi==="ok";
+  st.classList.toggle("on",ok);
+  st.querySelector("span").textContent=ok?("Đã kết nối · tài khoản "+t.tai_khoan)
+    :t.ket_noi==="chua_cai"?"Máy này chưa cài notebooklm-py (xem README)."
+    :t.ket_noi==="het_phien"?"Phiên đăng nhập đã hết hoặc chưa đăng nhập — bấm Đăng nhập lại."
+    :"Chưa kết nối được: "+(t.loi||"không rõ");
+  $("#plSo").textContent=t.ten_so; $("#plProfile").textContent=t.profile;
+  if(ok&&!$("#plEmail").value) $("#plEmail").value=t.tai_khoan;
+}
+veThuVien(false);
+$("#plKiem").addEventListener("click",async()=>{ $("#plKiem").disabled=true; await veThuVien(true); $("#plKiem").disabled=false; });
+$("#plDang").addEventListener("click",async()=>{
+  const email=$("#plEmail").value.trim(); if(!email){ toast("Nhập email tài khoản thư viện",true); $("#plEmail").focus(); return; }
+  $("#plDang").disabled=true;
+  try{ const r=await api("/api/phap-ly/dang-nhap",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email})}); toast(r.thong_bao); }
+  catch(e){ toast(e.message,true); }
+  $("#plDang").disabled=false;
 });
 })();
 </script>

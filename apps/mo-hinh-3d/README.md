@@ -134,6 +134,25 @@ Trang Giao việc có ô "Mức AI" (mặc định "Tự động"); Bảng CEO c
 - Giá model Haiku trong bảng giá tính cho yêu cầu dưới 100.000 token; yêu cầu lớn hơn có thể bị tính thấp hơn thực tế.
 - Trước khi dùng thật, chạy thử một phiếu Mức dữ liệu Xanh ở mức Nhanh với khoá thật, rồi đối chiếu chi phí trong sổ với bảng điều khiển của Anthropic.
 
+## Tra cứu pháp lý qua NotebookLM
+
+Trang `/phap-ly.html` hỏi sổ NotebookLM chứa văn bản pháp lý (Viện Gút: "Văn Bản Pháp lý Y Tế") và trả lời kèm trích dẫn nguyên văn, mở được toàn văn nguồn để đối chiếu. Thiết kế: `thiet-ke/tra-cuu-phap-ly-notebooklm.md`.
+
+- Cấu hình theo cơ cấu: `config/co-cau/<cơ cấu>/phap-ly.json` gồm `ten_so`, `notebook_id`, `profile`. Không có tệp thì chức năng tắt (MdFlex).
+- Máy chủ gọi lệnh `notebooklm` của [notebooklm-py](https://github.com/teng-lin/notebooklm-py) (thư viện **không chính thức**, có thể hỏng khi Google đổi). Đường dẫn lệnh khác thì đặt biến `NOTEBOOKLM_CMD`.
+- Câu hỏi được gửi lên Google: chỉ nhận từ trang trên máy này; tự chặn câu có số CCCD/CMND, số điện thoại, email, mã bệnh án, mã thẻ BHYT. Sổ câu hỏi ghi ở `data/phap-ly/` (không ghi câu trả lời).
+- Dùng **tài khoản Google riêng cho thư viện**, được chia sẻ sổ ở quyền Người xem; không dùng tài khoản cá nhân. Mỗi câu hỏi mở một cuộc trò chuyện mới của tài khoản này.
+
+Cài trên mỗi máy chạy app (một lần):
+
+```
+uv tool install "notebooklm-py[mcp,browser,headless]==0.8.6"
+notebooklm -p thu-vien login --master-token --account <email-thu-vien> --browser msedge
+notebooklm -p thu-vien auth check --test
+```
+
+Lệnh đăng nhập mở một cửa sổ trình duyệt; người dùng tự đăng nhập. Phiên lưu ở `~/.notebooklm/profiles/thu-vien/` — có quyền như toàn bộ tài khoản thư viện, không chép đi nơi khác. Khi phiên hết, vào **Hồ sơ của tôi → Thư viện pháp lý → Đăng nhập lại**.
+
 ## Thiết kế AI hoạt động thế nào
 
 1. Trình duyệt gửi `POST /api/thiet-ke` với vùng giao diện và mô tả yêu cầu.
