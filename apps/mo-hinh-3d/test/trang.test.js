@@ -23,6 +23,12 @@ test('trang Buong dieu hanh', async (t) => {
   await t.test('Bang CEO va trang chu co lien ket', async () => {
     assert.match((await s.goi('/ceo.html')).text, /href="\/dieu-hanh\.html"/);
     assert.match((await s.goi('/')).text, /href="\/dieu-hanh\.html"/);
+    const ph = (await s.goi('/phong.html')).text;
+    assert.match(ph, /href="\/dieu-hanh\.html"/);
+    assert.match(ph, /href="\/ceo\.html"/);
+    const dh = (await s.goi('/dieu-hanh.html')).text;
+    assert.match(dh, /href="\/ceo\.html"/);
+    assert.match(dh, /href="\/phong\.html"/);
   });
 });
 
