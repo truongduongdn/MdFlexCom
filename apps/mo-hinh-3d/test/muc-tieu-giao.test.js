@@ -29,7 +29,8 @@ test('giao dot va theo doi don vi', async (t) => {
     assert.equal(dv(mt, 'pk').tong, 1);
     assert.ok(dv(mt, 'pk').nhan_luc);
     assert.equal(dv(mt, 'pk').im_lang, false);
-    assert.equal(dv(mt, 'pk').phan_hoi_cuoi, null);
+    assert.equal(dv(mt, 'pk').phan_hoi_cuoi.ai, 'PK-TP'); // Trưởng phòng AI tự báo đã nhận
+    assert.equal(dv(mt, 'pk').phan_hoi_cuoi.loai, 'Báo cáo tiến độ');
   });
 
   await t.test('giao khong phai CEO 403', async () => {
@@ -49,14 +50,16 @@ test('giao dot va theo doi don vi', async (t) => {
     const mt = (await s.goi('/api/muc-tieu/MT-0001')).json;
     assert.equal(dv(mt, 'pk').phan_hoi_cuoi.loai, 'Khó khăn');
     assert.equal(dv(mt, 'pk').phan_hoi_cuoi.ai, 'PK-TP');
-    assert.equal(mt.phan_hoi.length, 2);
+    assert.equal(mt.phan_hoi.length, 4); // 2 phản hồi tự động lúc nhận (pk, p-kt) + 2 vừa ghi
     assert.equal(mt.phan_hoi[0].loai, 'Trả lời'); // mới nhất trước
   });
 
   await t.test('im lang sau 48 gio', async () => {
     const mt0 = (await s.goi('/api/muc-tieu/MT-0001')).json;
     const maTP = dv(mt0, 'p-kt').phieu[0];
-    const p = s.docPhieu(maTP); p.tao_luc = new Date(Date.now() - 49 * 3600e3).toISOString(); s.ghiPhieu(p);
+    const p = s.docPhieu(maTP); p.tao_luc = new Date(Date.now() - 49 * 3600e3).toISOString();
+    for (const k of p.nhat_ky) if (k.tu_dong) k.luc = p.tao_luc; // phản hồi tự động lúc nhận cũng đã cũ
+    s.ghiPhieu(p);
     assert.equal(dv((await s.goi('/api/muc-tieu/MT-0001')).json, 'p-kt').im_lang, true);
     await s.goi(`/api/phieu/${maTP}/phan-hoi`, { ai: 'P-KT-TP', loai: 'Báo cáo tiến độ', noi_dung: 'Đang soạn' });
     assert.equal(dv((await s.goi('/api/muc-tieu/MT-0001')).json, 'p-kt').im_lang, false);

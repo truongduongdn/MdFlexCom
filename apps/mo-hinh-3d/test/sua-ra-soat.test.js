@@ -11,7 +11,8 @@ const docTrang = (f) => fs.readFileSync(path.join(PUB, f), 'utf8').split('\r').j
 const hamTrong = (src, ten) => { const i = src.indexOf('function ' + ten + '('); assert.ok(i >= 0, 'thiếu hàm ' + ten); const j = src.indexOf('\nfunction ', i + 1); return src.slice(i, j < 0 ? undefined : j); };
 const mt = (them = {}) => ({ ai: 'CEO', ten: 'Quy trình', ky: { loai: 'quy', tu: '2026-10-01', den: '2099-12-31', ten: 'Q4/2026' }, don_vi: ['p-kt', 'pk'], ...them });
 const dot = (them = {}) => ({ ai: 'CEO', muc_tieu: 'Soạn quy trình', dau_vao: 'Không có', dau_ra: 'Tài liệu', tieu_chi: ['Đủ'], uu_tien: 'P2', cong: 'Không có', tep: [], ...them });
-const lui = (s, ma, gio) => { const p = s.docPhieu(ma); p.tao_luc = new Date(Date.now() - gio * 3600e3).toISOString(); s.ghiPhieu(p); };
+// Lùi tuổi phiếu; phản hồi tự động lúc nhận phiếu lùi theo (phiếu cũ thì phản hồi lúc nhận cũng cũ)
+const lui = (s, ma, gio) => { const p = s.docPhieu(ma); p.tao_luc = new Date(Date.now() - gio * 3600e3).toISOString(); for (const k of p.nhat_ky) if (k.tu_dong) k.luc = p.tao_luc; s.ghiPhieu(p); };
 
 test('1. Bang CEO khong coi phan hoi la doi trang thai', () => {
   const src = docTrang('ceo.html');
@@ -74,7 +75,9 @@ test('rà soát: muc-tieu', async (t) => {
 
   await t.test('6. im lang tinh moi phieu mo cua phong, bo qua Cho CEO duyet', async () => {
     await s.goi('/api/muc-tieu', mt({ don_vi: ['cn-nt'] }));
-    await s.goi('/api/muc-tieu/MT-0004/giao', dot());
+    const g4 = await s.goi('/api/muc-tieu/MT-0004/giao', dot());
+    // phản hồi tự động lúc nhận của chuỗi mục tiêu đã cũ hơn 48 giờ
+    for (const ma of g4.json.giao.phieu) { const q = s.docPhieu(ma); for (const k of q.nhat_ky) if (k.tu_dong) k.luc = new Date(Date.now() - 49 * 3600e3).toISOString(); s.ghiPhieu(q); }
     const ngoai = await s.goi('/api/giao-viec', giaoMau(['cn-nt']));      // phiếu của phòng, không gắn mục tiêu
     const tp = ngoai.json.phieu.map(s.docPhieu).find((p) => p.nguoi_giao === 'TL-DP');
     lui(s, tp.ma, 49);

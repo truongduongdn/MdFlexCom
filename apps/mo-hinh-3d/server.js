@@ -1124,6 +1124,7 @@ function taoChuoiGiaoViec(b, { maMucTieu } = {}) {
   const kq = phanPhoi(cfg, db, G, b, chon, xh, tuDong, cong, tieuChi);
   // Tuỳ chọn: chuyên viên AI làm ngay bằng Claude
   const aiChay = b.ai_lam_ngay ? batDauAI(cfg, kq.la, 'CEO') : [];
+  baoNhanPhieu(cfg, kq.la, !!b.ai_lam_ngay, aiChay);
   return { goc: G.ma, phieu: kq.tao, dinh_tuyen: chon, tu_dong: tuDong, ai_chay: aiChay };
 }
 
@@ -1182,6 +1183,41 @@ function phanPhoi(cfg, db, G, b, chon, xh, tuDong, cong, tieuChi) {
   return { tao, la };
 }
 
+// ---------- Agent tự phản hồi (thiet-ke/agent-tu-phan-hoi.md) ----------
+// Ghi một dòng Phản hồi tự động vào nhật ký; không đổi trạng thái, không ghi tệp (người gọi ghiPhieu).
+function ghiPhanHoiTuDong(p, ai, loai, noiDung) {
+  let nd = String(noiDung || '').trim() || 'Không có';
+  if (nd.length > 2000) nd = nd.slice(0, 1999) + '…';
+  p.nhat_ky.push({ luc: new Date().toISOString(), ai, hanh_dong: 'Phản hồi', loai, ghi_chu: nd, tu_dong: true, quy_dinh: p.quy_dinh.join(', ') });
+}
+const catNgan = (s, n = 600) => { const t = String(s || '').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const ngayVi = (iso) => { const d = Date.parse(iso); return Number.isFinite(d) ? new Date(d).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Không có'; };
+
+// Sau khi Trợ lý phân phối (và AI có thể đã được yêu cầu làm ngay): Trưởng phòng AI báo đã nhận trên phiếu Trợ lý → Trưởng phòng.
+// Phiếu Đỏ mà được yêu cầu làm ngay: chuyên viên AI báo Khó khăn trên phiếu của mình.
+function baoNhanPhieu(cfg, dsLa, lamNgay, aiChay) {
+  for (const ma of dsLa) {
+    const L = docPhieu(ma); if (!L) continue;
+    const C = docPhieu(L.phieu_cha); if (!C) continue;
+    const laAI = !!laChuyenVienAI(cfg, L.nguoi_nhan);
+    const do_ = (L.muc_du_lieu || 'Vàng') === 'Đỏ';
+    let lam = 'không';
+    if (lamNgay) {
+      if (aiChay.includes(ma)) lam = 'có';
+      else if (!laAI) lam = 'không — người thật làm';
+      else if (do_) lam = 'không — dữ liệu Đỏ';
+      else if (!process.env.ANTHROPIC_API_KEY) lam = 'không — chưa gắn khoá Claude';
+      else lam = 'không — xem phản hồi của chuyên viên';
+    }
+    ghiPhanHoiTuDong(C, C.nguoi_nhan, 'Báo cáo tiến độ', `Đã nhận phiếu ${C.ma}, đang xử lý. Người làm: ${L.nguoi_nhan} (${laAI ? 'chuyên viên AI' : 'người thật'}). Hạn: ${ngayVi(C.han)}. Claude làm ngay: ${lam}.`);
+    ghiPhieu(C);
+    if (lamNgay && laAI && do_) {
+      ghiPhanHoiTuDong(L, L.nguoi_nhan, 'Khó khăn', 'Dữ liệu Đỏ: không gửi Claude, cần người thật làm.');
+      ghiPhieu(L);
+    }
+  }
+}
+
 // Phiếu CEO giao thẳng (có thể nhầm phòng) → chuyển cho Trợ lý điều phối định tuyến lại theo nội dung
 async function dieuPhoiLai(req, res, ma) {
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
@@ -1219,6 +1255,7 @@ async function dieuPhoiLai(req, res, ma) {
     han: Date.parse(p.han) > Date.now() ? p.han : '', ghi_chu_rui_ro: p.ghi_chu_rui_ro };
   const kq = phanPhoi(cfg, db, p, con, chon, xh, tuDong, cong, tieuChi);
   const aiChay = b.ai_lam_ngay ? batDauAI(cfg, kq.la, ai) : [];
+  baoNhanPhieu(cfg, kq.la, !!b.ai_lam_ngay, aiChay);
   send(res, 200, { goc: p.ma, phieu: kq.tao, dinh_tuyen: chon, tu_dong: tuDong, ai_chay: aiChay });
 }
 
@@ -1249,7 +1286,9 @@ function dinhTuyenLaiGoc(cfg, db, G, all, chonVao, ai, aiLamNgay) {
   if (G.trang_thai === 'Đang làm') G.nhat_ky.push({ luc: new Date().toISOString(), ai: 'TL-DP', hanh_dong: 'Giao thêm phòng', ghi_chu: chon.join(', '), quy_dinh: G.quy_dinh.join(', ') });
   const kq = phanPhoi(cfg, db, G, con, chon, xh, tuDong, G.cong_yeu_cau || 'Không có', tieuChi);
   ghiPhieu(G);
-  return { kq, chon, tuDong, aiChay: aiLamNgay ? batDauAI(cfg, kq.la, ai) : [] };
+  const aiChay = aiLamNgay ? batDauAI(cfg, kq.la, ai) : [];
+  baoNhanPhieu(cfg, kq.la, !!aiLamNgay, aiChay);
+  return { kq, chon, tuDong, aiChay };
 }
 
 async function ngungPhieu(req, res, ma) {

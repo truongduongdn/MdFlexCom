@@ -54,7 +54,7 @@ test('danh gia va the truong phong', async (t) => {
     assert.equal(kt.truong_phong, 'Phạm Thị Tuyến');
     assert.equal(kt.so_muc_tieu, 1);
     assert.equal(kt.diem_tb, 4);
-    assert.equal(kt.so_phan_hoi, 1);
+    assert.equal(kt.so_phan_hoi, 2); // 1 phản hồi tự động lúc nhận + 1 Trưởng phòng ghi
     assert.equal(kt.im_lang, false);
     assert.equal(r.json.find((x) => x.phong === 'pk').diem_tb, null);
     assert.equal(r.json.length, 8);
