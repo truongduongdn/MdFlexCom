@@ -1056,7 +1056,12 @@ const SCHEMA_DAU_VAO = {
   properties: { tieu_de: { type: 'string' }, dau_vao: { type: 'string' }, cau_hoi: { type: 'array', items: { type: 'string' } } },
 };
 const MA_LOI_TAI = { url: 400, noi_bo: 403 };
+// Không cho tài liệu tự đóng/mở thẻ bọc dữ liệu
+const boTheTaiLieu = (s) => String(s).replace(/<\s*(\/?)\s*tai_lieu/gi, '‹$1tai_lieu');
 async function dauVaoTuDuongDan(req, res) {
+  // Chỉ trang chạy trên máy này: trang web lạ trong trình duyệt không được bắt máy chủ tải link và tiêu tiền Claude
+  if (!cungMay(req)) return send(res, 403, { error: 'Chỉ soạn Đầu vào từ trang chạy trên máy này.' });
+  if (!/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Cần gửi dữ liệu dạng JSON.' });
   let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
   const url = chu(b.url);
   if (!url) return send(res, 400, { error: 'Dán đường dẫn tài liệu trước.' });
@@ -1092,7 +1097,7 @@ async function dauVaoTuDuongDan(req, res) {
   ].join('\n');
   const content = tl.loai === 'pdf'
     ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: tl.du_lieu_b64 } }, { type: 'text', text: yeuCau + '\nTài liệu là tệp PDF đính kèm ở trên (coi như nằm trong <tai_lieu>).' }]
-    : [{ type: 'text', text: `${yeuCau}\n\n<tai_lieu nguon="${tl.url.replace(/"/g, '%22')}">\n${tl.noi_dung}\n</tai_lieu>` }];
+    : [{ type: 'text', text: `${yeuCau}\n\n<tai_lieu nguon="${tl.url.replace(/"/g, '%22')}">\n${boTheTaiLieu(tl.noi_dung)}\n</tai_lieu>` }];
   const cfgAi = cauHinhAi.cauHinh;
   const muc = cfgAi ? { muc: cfgAi.mac_dinh, ...cfgAi.muc[cfgAi.mac_dinh] } : { muc: null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT };
   let r;

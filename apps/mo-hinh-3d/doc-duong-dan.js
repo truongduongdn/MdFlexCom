@@ -18,7 +18,7 @@ function v4NoiBo(ip) {
   if (o.length !== 4 || o.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return true; // không đọc được: coi như nội bộ
   const [a, b] = o;
   return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
 }
 function laDiaChiNoiBo(ip) {
   ip = String(ip || '').replace(/^\[|\]$/g, '').toLowerCase();
@@ -29,7 +29,9 @@ function laDiaChiNoiBo(ip) {
   if (m4) return v4NoiBo(m4[1]);
   const mh = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
   if (mh) { const h = parseInt(mh[1], 16), l = parseInt(mh[2], 16); return v4NoiBo([h >> 8, h & 255, l >> 8, l & 255].join('.')); }
-  return /^f[cd]/.test(ip) || /^fe[89ab]/.test(ip);
+  // Dạng bọc IPv4 cũ (::a.b.c.d, ::ffff:0:…), NAT64 64:ff9b::/96, 6to4 2002::/16, site-local fec0::/10: chặn hẳn
+  if (ip.startsWith('::') || /^::ffff:0:/.test(ip) || ip.startsWith('64:ff9b:') || ip.startsWith('2002:')) return true;
+  return /^f[cd]/.test(ip) || /^fe[89a-f]/.test(ip);
 }
 async function kiemMayChu(u, choPhepNoiBo) {
   if (choPhepNoiBo) return;

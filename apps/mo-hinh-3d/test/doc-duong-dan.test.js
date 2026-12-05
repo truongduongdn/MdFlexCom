@@ -102,3 +102,7 @@ test('taiDuongDan', async (t) => {
     assert.equal(m.nhan.length, truoc);
   });
 });
+
+test('laDiaChiNoiBo: dang IPv6 boc IPv4 va dai dac biet', () => {
+  for (const ip of ['::7f00:1', '::ffff:0:7f00:1', '64:ff9b::7f00:1', '2002:7f00:1::1', 'fec0::1', '198.18.0.1']) assert.equal(laDiaChiNoiBo(ip), true, ip);
+});
