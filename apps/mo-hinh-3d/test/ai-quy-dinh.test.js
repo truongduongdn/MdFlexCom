@@ -57,8 +57,11 @@ test('nap HC va quy che dung thu tu', async (t) => {
   assert.equal(sys[0].cache_control.type, 'ephemeral');
   assert.ok(tx.includes('Quy định áp dụng: HC v1.0, QC-KT v1.0'));
   assert.deepEqual(p.ket_qua_ai.quy_dinh_da_nap, ['HC v1.0', 'QC-KT v1.0']);
-  const cuoi = p.nhat_ky[p.nhat_ky.length - 1];
+  const cuoi = p.nhat_ky.filter((k) => !k.tu_dong).pop(); // dòng nhật ký cuối của lần làm (bỏ phản hồi tự động)
   assert.equal(cuoi.quy_dinh, 'HC v1.0, QC-KT v1.0');
+  const ph = p.nhat_ky.filter((k) => k.tu_dong).pop();
+  assert.equal(ph.quy_dinh, 'HC v1.0, QC-KT v1.0');
+  assert.ok(!ph.ghi_chu.includes('Quy định đã nạp'));
   assert.ok(cuoi.ghi_chu.includes('Quy định đã nạp: HC v1.0, QC-KT v1.0'));
 });
 

@@ -95,3 +95,80 @@ test('phieu Do: chuyen vien ghi kho khan, khong goi Claude', async (t) => {
 });
 
 module.exports = { ENV, phanHoi, chuoi, doiXong, KQ_CHUA_DAT };
+
+// ---------- Task 2: AI làm xong hoặc không làm được ----------
+async function lamAI(t, kq, { envThem, tran } = {}) {
+  const g = await claudeGia(kq ? { kq } : {}); t.after(() => g.dong());
+  const s = await khoiDong({ coCau: 'vien-gut', env: { ...ENV(g), ...(envThem || {}) } }); t.after(() => s.dung());
+  if (tran) {
+    const fs = require('fs'), path = require('path');
+    const f = path.join(s.tmp, 'config', 'co-cau', 'vien-gut', 'ai.json');
+    const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.tran = tran; fs.writeFileSync(f, JSON.stringify(c, null, 2));
+  }
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt'], { ai_lam_ngay: true }));
+  assert.equal(r.status, 201, r.text);
+  const { la } = chuoi(s, r);
+  return { s, g, la: await doiXong(s, la.ma) };
+}
+const KQ = { tom_tat: 'Đã làm xong bản nháp.', ket_qua: 'Kết quả thử nghiệm.', viec_can_nguoi: [], cau_hoi: [], vuong: '',
+  tieu_chi: [{ noi_dung: 'Đủ', dat: true, bang_chung: 'x' }, { noi_dung: 'Đúng hạn', dat: true, bang_chung: 'x' }] };
+
+test('AI dat du tieu chi: bao cao tien do', async (t) => {
+  const { la } = await lamAI(t);
+  const ph = phanHoi(la);
+  assert.equal(ph.length, 1);
+  assert.equal(ph[0].loai, 'Báo cáo tiến độ');
+  assert.equal(ph[0].tu_dong, true);
+  assert.equal(ph[0].ai, la.nguoi_nhan);
+  assert.match(ph[0].ghi_chu, /2\/2 tiêu chí/);
+  assert.match(ph[0].ghi_chu, /chờ Trưởng phòng nghiệm thu/);
+  assert.match(ph[0].ghi_chu, /Đã làm xong bản nháp\./);
+});
+
+test('AI chua dat: neu tieu chi con thieu', async (t) => {
+  const { la } = await lamAI(t, KQ_CHUA_DAT);
+  const ph = phanHoi(la);
+  assert.equal(ph[0].loai, 'Báo cáo tiến độ');
+  assert.match(ph[0].ghi_chu, /0\/2 tiêu chí/);
+  assert.match(ph[0].ghi_chu, /Còn thiếu: Đủ; Đúng hạn/);
+});
+
+test('AI co cau hoi: them Hoi lai', async (t) => {
+  const { la } = await lamAI(t, { ...KQ, cau_hoi: ['Dùng cho ai?'] });
+  const hl = phanHoi(la).filter((k) => k.loai === 'Hỏi lại');
+  assert.equal(hl.length, 1);
+  assert.match(hl[0].ghi_chu, /Dùng cho ai\?/);
+});
+
+test('AI bao vuong: Kho khan kem phieu De xuat', async (t) => {
+  const { la } = await lamAI(t, { ...KQ, vuong: 'Thiếu số liệu' });
+  const kk = phanHoi(la).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.match(kk[0].ghi_chu, /Thiếu số liệu/);
+  assert.match(kk[0].ghi_chu, /PH-\d{4}/);
+});
+
+test('goi Claude loi: Kho khan', async (t) => {
+  const { la } = await lamAI(t, null, { envThem: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' } });
+  const kk = phanHoi(la).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.ok(la.ai_loi);
+  assert.ok(kk[0].ghi_chu.includes(la.ai_loi.slice(0, 20)));
+});
+
+test('cham tran: Kho khan cho CEO', async (t) => {
+  const { la, g } = await lamAI(t, null, { tran: { ngay_vnd: 0, phieu_vnd: 50000 } });
+  assert.equal(g.yeuCau.length, 0);
+  const kk = phanHoi(la).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.match(kk[0].ghi_chu, /Chạm trần/);
+  assert.match(kk[0].ghi_chu, /chờ CEO/);
+});
+
+test('tom tat dai bi cat', async (t) => {
+  const { la } = await lamAI(t, { ...KQ, tom_tat: 'a'.repeat(1000) });
+  const ph = phanHoi(la)[0];
+  assert.ok(ph.ghi_chu.length <= 2000);
+  assert.ok(ph.ghi_chu.includes('…'));
+  assert.ok(!ph.ghi_chu.includes('a'.repeat(700)));
+});

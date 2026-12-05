@@ -704,6 +704,7 @@ function danhDauChamTran(p, h) {
   const cau = cauChamTran(h);
   p.ai_cham_tran = { loai: h.loai, luc, da_tieu_vnd: h.da_tieu_vnd, tran_vnd: h.tran_vnd };
   p.nhat_ky.push({ luc, ai: p.nguoi_nhan, hanh_dong: 'AI dừng: chạm trần chi phí', ghi_chu: cau, quy_dinh: p.quy_dinh.join(', ') });
+  ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Khó khăn', 'Claude chưa làm được phiếu này. ' + cau);
   return cau;
 }
 // Cờ loại ngày của ngày cũ coi như không có
@@ -815,12 +816,13 @@ async function chayAI(cfg, v, ma, mucChon, cauHinh) {
   const n0 = p.nhat_ky.length;
   // Mọi dòng nhật ký ghi trong lần làm này mang các quy định đã nạp
   const ghiXong = () => {
-    if (ht.daNap.length) for (const d of p.nhat_ky.slice(n0)) { d.quy_dinh = ht.daNap.join(', '); d.ghi_chu = (d.ghi_chu ? d.ghi_chu + ' · ' : '') + 'Quy định đã nạp: ' + ht.daNap.join(', '); }
+    if (ht.daNap.length) for (const d of p.nhat_ky.slice(n0)) { d.quy_dinh = ht.daNap.join(', '); if (!d.tu_dong) d.ghi_chu = (d.ghi_chu ? d.ghi_chu + ' · ' : '') + 'Quy định đã nạp: ' + ht.daNap.join(', '); }
     ghiPhieu(p);
   };
   if (loi) {
     p.ai_loi = loi;
     p.nhat_ky.push({ luc: now, ai: p.nguoi_nhan, hanh_dong: 'AI làm không thành công', ghi_chu: loi, quy_dinh: p.quy_dinh.join(', ') });
+    ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Khó khăn', `Claude làm không thành công: ${loi}. Cần giao lại cho Claude hoặc người thật làm.`);
     ghiXong(); return;
   }
   const kq = r.kq;
@@ -842,6 +844,7 @@ async function chayAI(cfg, v, ma, mucChon, cauHinh) {
     const db = danhBa(cfg);
     const d = taoPhieuTuDuLieu(cfg, db, { loai: 'Đề xuất', nguoi_giao: p.nguoi_nhan, nguoi_nhan: v.phong.truong_phong.ai.ma, phieu_cha: p.ma, muc_tieu: `Gỡ vướng cho phiếu ${p.ma}: ${p.muc_tieu}`, dau_vao: kq.vuong + (kq.cau_hoi.length ? '\nCâu hỏi: ' + kq.cau_hoi.join('; ') : ''), dau_ra: 'Đầu vào còn thiếu để AI làm tiếp phiếu ' + p.ma, tieu_chi: ['Trả lời đủ các câu hỏi của chuyên viên'], uu_tien: p.uu_tien === 'P3' ? 'P2' : p.uu_tien, muc_du_lieu: p.muc_du_lieu }, p.nguoi_nhan);
     if (d.phieu) { ghiPhieu(d.phieu); p.nhat_ky[p.nhat_ky.length - 1].ghi_chu += ' · Sinh phiếu Đề xuất ' + d.phieu.ma; }
+    ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Khó khăn', `Vướng: ${catNgan(kq.vuong)}` + (d.phieu ? `. Đã gửi phiếu Đề xuất ${d.phieu.ma} lên Trưởng phòng.` : '.'));
     ghiXong(); return;
   }
   // Tick tiêu chí theo tự đánh giá; đủ hết mới nộp nghiệm thu. Trưởng phòng nghiệm thu, AI không tự nghiệm thu.
@@ -853,6 +856,11 @@ async function chayAI(cfg, v, ma, mucChon, cauHinh) {
   } else {
     p.nhat_ky.push({ luc: now, ai: p.nguoi_nhan, hanh_dong: 'AI nộp bản nháp chưa đạt đủ tiêu chí', ghi_chu: `${p.tieu_chi.filter((t) => t.dat).length}/${p.tieu_chi.length} tiêu chí đạt. ${ghi}`, quy_dinh: p.quy_dinh.join(', ') });
   }
+  const soDat = p.tieu_chi.filter((t) => t.dat).length, tong = p.tieu_chi.length;
+  const tomTat = 'Tóm tắt: ' + (catNgan(kq.tom_tat) || 'Không có');
+  if (soDat === tong) ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Báo cáo tiến độ', `Đã nộp bản nháp, đạt ${soDat}/${tong} tiêu chí, chờ Trưởng phòng nghiệm thu. ${tomTat}`);
+  else ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Báo cáo tiến độ', `Bản nháp đạt ${soDat}/${tong} tiêu chí. Còn thiếu: ${catNgan(p.tieu_chi.filter((t) => !t.dat).map((t) => t.noi_dung).join('; '), 400)}. ${tomTat}`);
+  if (kq.cau_hoi.length) ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Hỏi lại', 'Cần trả lời để hoàn thiện bản nháp:\n' + kq.cau_hoi.map((x) => '- ' + x).join('\n'));
   ghiXong();
 }
 
@@ -1138,11 +1146,13 @@ function batDauAI(cfg, dsMa, ai) {
     if (!v || (p.muc_du_lieu || 'Vàng') === 'Đỏ' || p.ai_dang_lam) continue;
     if (cauHinhAi.loi) { // ai.json lỗi: không gọi Claude, ghi nhật ký để người dùng thấy vì sao AI không chạy
       p.nhat_ky.push({ luc: new Date().toISOString(), ai: p.nguoi_nhan, hanh_dong: 'AI không chạy', ghi_chu: loiCauHinhAi(cauHinhAi.loi), quy_dinh: p.quy_dinh.join(', ') });
+      ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Khó khăn', 'Claude không chạy: ' + loiCauHinhAi(cauHinhAi.loi) + ' Cần sửa cấu hình AI rồi giao lại cho Claude.');
       ghiPhieu(p); continue;
     }
     let cham;
     try { cham = kiemTranAI(cauHinhAi.cauHinh, p); } catch (e) { // không đọc được sổ: không gọi Claude (đóng khi lỗi)
       p.nhat_ky.push({ luc: new Date().toISOString(), ai: p.nguoi_nhan, hanh_dong: 'AI không chạy', ghi_chu: 'Không đọc được sổ chi phí: ' + e.message, quy_dinh: p.quy_dinh.join(', ') });
+      ghiPhanHoiTuDong(p, p.nguoi_nhan, 'Khó khăn', 'Claude không chạy vì không đọc được sổ chi phí: ' + e.message);
       ghiPhieu(p); continue;
     }
     if (cham) { danhDauChamTran(p, cham); ghiPhieu(p); continue; }
