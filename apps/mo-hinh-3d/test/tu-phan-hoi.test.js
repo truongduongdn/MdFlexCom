@@ -55,9 +55,7 @@ test('phan hoi khi nhan phieu', async (t) => {
       s.ghiPhieu(p);
     }
     const imLang = async () => {
-      const j = (await s.goi('/api/truong-phong')).json;
-      const ds = Array.isArray(j) ? j : (j.phong || j.don_vi || j.the || Object.values(j).find(Array.isArray));
-      return ds.find((x) => (x.phong || x.id) === 'pk').im_lang;
+      return (await s.goi('/api/truong-phong')).json.find((x) => x.phong === 'pk').im_lang;
     };
     assert.equal(await imLang(), false);
     for (const ma of r.json.phieu) {
@@ -94,7 +92,6 @@ test('phieu Do: chuyen vien ghi kho khan, khong goi Claude', async (t) => {
   assert.equal(g.yeuCau.length, 0);
 });
 
-module.exports = { ENV, phanHoi, chuoi, doiXong, KQ_CHUA_DAT };
 
 // ---------- Task 2: AI làm xong hoặc không làm được ----------
 async function lamAI(t, kq, { envThem, tran } = {}) {
@@ -188,4 +185,68 @@ test('API muc tieu mang co tu_dong; trang hien nhan tu dong', async (t) => {
     assert.ok(h.includes('tu_dong'), trang + ' chưa đọc cờ tu_dong');
     assert.ok(h.includes('tự động'), trang + ' chưa có nhãn tự động');
   }
+});
+
+// ---------- Sửa sau soát cuối ----------
+async function mayCoKhoa(t) {
+  const g = await claudeGia(); t.after(() => g.dong());
+  const s = await khoiDong({ coCau: 'vien-gut', env: ENV(g) }); t.after(() => s.dung());
+  return { g, s };
+}
+const ghiAiJson = (s, noiDung) => require('fs').writeFileSync(require('path').join(s.tmp, 'config', 'co-cau', 'vien-gut', 'ai.json'), noiDung);
+
+test('ngung nhanh sai bo phan roi chuyen phong: phong moi co phan hoi nhan', async (t) => {
+  const s = await khoiDong({ coCau: 'vien-gut' }); t.after(() => s.dung());
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt']));
+  const { tp } = chuoi(s, r);
+  const n = await s.goi(`/api/phieu/${tp.ma}/ngung`, { ai: 'CEO', ly_do: 'Sai bộ phận', phong: ['pk'] });
+  assert.equal(n.status, 200, n.text);
+  assert.ok(n.json.dinh_tuyen_lai, n.text);
+  const moi = n.json.dinh_tuyen_lai.phieu.map((ma) => s.docPhieu(ma)).find((p) => p.nguoi_giao === 'TL-DP');
+  assert.equal(moi.phong, 'pk');
+  assert.equal(phanHoi(moi).filter((k) => k.tu_dong).length, 1);
+});
+
+test('ai.json loi: chuyen vien ghi kho khan', async (t) => {
+  const { s, g } = await mayCoKhoa(t);
+  ghiAiJson(s, '{ hỏng');
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt'], { ai_lam_ngay: true }));
+  const { la } = chuoi(s, r);
+  const kk = phanHoi(s.docPhieu(la.ma)).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.match(kk[0].ghi_chu, /ai.json/);
+  assert.equal(g.yeuCau.length, 0);
+});
+
+test('khong doc duoc so chi phi: chuyen vien ghi kho khan', async (t) => {
+  const { s, g } = await mayCoKhoa(t);
+  const fs = require('fs'), path = require('path');
+  fs.mkdirSync(path.join(s.tmp, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(s.tmp, 'data', 'chi-phi'), 'không phải thư mục');
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt'], { ai_lam_ngay: true }));
+  const { la } = chuoi(s, r);
+  const kk = phanHoi(s.docPhieu(la.ma)).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.match(kk[0].ghi_chu, /sổ chi phí/);
+  assert.equal(g.yeuCau.length, 0);
+});
+
+test('cham tran: bam giao Claude nhieu lan khong ghi lap kho khan', async (t) => {
+  const { s } = await mayCoKhoa(t);
+  const fs = require('fs'), path = require('path');
+  const f = path.join(s.tmp, 'config', 'co-cau', 'vien-gut', 'ai.json');
+  const c = JSON.parse(fs.readFileSync(f, 'utf8')); c.tran = { ngay_vnd: 0, phieu_vnd: 50000 }; fs.writeFileSync(f, JSON.stringify(c));
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt']));
+  const { la } = chuoi(s, r);
+  for (let i = 0; i < 3; i++) assert.equal((await s.goi(`/api/phieu/${la.ma}/ai-lam`, { ai: 'CEO' })).status, 402);
+  assert.equal(phanHoi(s.docPhieu(la.ma)).filter((k) => k.loai === 'Khó khăn').length, 1);
+});
+
+test('phieu Do giao chuyen vien AI, khong lam ngay: van ghi kho khan', async (t) => {
+  const s = await khoiDong({ coCau: 'vien-gut' }); t.after(() => s.dung());
+  const r = await s.goi('/api/giao-viec', giaoMau(['p-kt'], { muc_du_lieu: 'Đỏ' }));
+  const { la } = chuoi(s, r);
+  const kk = phanHoi(s.docPhieu(la.ma)).filter((k) => k.loai === 'Khó khăn');
+  assert.equal(kk.length, 1);
+  assert.match(kk[0].ghi_chu, /Dữ liệu Đỏ/);
 });

@@ -1197,7 +1197,10 @@ function phanPhoi(cfg, db, G, b, chon, xh, tuDong, cong, tieuChi) {
 // Ghi một dòng Phản hồi tự động vào nhật ký; không đổi trạng thái, không ghi tệp (người gọi ghiPhieu).
 function ghiPhanHoiTuDong(p, ai, loai, noiDung) {
   let nd = String(noiDung || '').trim() || 'Không có';
-  if (nd.length > 2000) nd = nd.slice(0, 1999) + '…';
+  if (nd.length > 2000) nd = nd.slice(0, 1999).replace(/[\uD800-\uDBFF]$/, '') + '…'; // không cắt đôi cặp ký tự UTF-16
+  // Không ghi lặp: phản hồi tự động gần nhất của phiếu đã cùng loại, cùng nội dung (ví dụ bấm giao Claude nhiều lần khi chạm trần)
+  const truoc = p.nhat_ky.filter((k) => k.tu_dong).pop();
+  if (truoc && truoc.loai === loai && truoc.ghi_chu === nd) return;
   p.nhat_ky.push({ luc: new Date().toISOString(), ai, hanh_dong: 'Phản hồi', loai, ghi_chu: nd, tu_dong: true, quy_dinh: p.quy_dinh.join(', ') });
 }
 const catNgan = (s, n = 600) => { const t = String(s || '').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
@@ -1221,7 +1224,7 @@ function baoNhanPhieu(cfg, dsLa, lamNgay, aiChay) {
     }
     ghiPhanHoiTuDong(C, C.nguoi_nhan, 'Báo cáo tiến độ', `Đã nhận phiếu ${C.ma}, đang xử lý. Người làm: ${L.nguoi_nhan} (${laAI ? 'chuyên viên AI' : 'người thật'}). Hạn: ${ngayVi(C.han)}. Claude làm ngay: ${lam}.`);
     ghiPhieu(C);
-    if (lamNgay && laAI && do_) {
+    if (laAI && do_) { // đặc tả: phiếu Đỏ giao chuyên viên AI thì AI không làm được, báo ngay lúc phân phối
       ghiPhanHoiTuDong(L, L.nguoi_nhan, 'Khó khăn', 'Dữ liệu Đỏ: không gửi Claude, cần người thật làm.');
       ghiPhieu(L);
     }
