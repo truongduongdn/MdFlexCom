@@ -159,7 +159,7 @@ Nút **Soạn từ đường dẫn** cạnh ô Đầu vào (trang Giao việc v�
 
 - Chặn đường dẫn trỏ vào máy/mạng nội bộ; tối đa 15 MB, 30 giây; văn bản cắt ở 150.000 ký tự.
 - Mức dữ liệu Đỏ không gửi Claude. Chi phí ghi sổ với `loai: doc_duong_dan`, tính vào trần ngày.
-- Một số trang luật (vbpl.vn, thuvienphapluat.vn) chặn máy đọc tự động (mã 403); hệ thống báo rõ để CEO tải tệp về hoặc dán nội dung. `moh.gov.vn` dùng cấu hình mã hoá cũ nên không tải được.
+- Một số trang luật (vbpl.vn, thuvienphapluat.vn) chặn máy đọc tự động (mã 403). Khi đó dùng nút **Tải tệp lên** trong khung soạn: chọn tệp PDF, Word (.docx), .txt (tối đa 10 MB) đã tải về máy. `moh.gov.vn` dùng cấu hình mã hoá cũ nên không tải được.
 - `DOC_DUONG_DAN_CHO_NOI_BO=1` chỉ dùng trong kiểm thử (cho phép tải từ 127.0.0.1). Không đặt biến này khi chạy thật.
 
 ## Thiết kế AI hoạt động thế nào

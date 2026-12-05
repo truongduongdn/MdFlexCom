@@ -68,3 +68,11 @@ Khi giao việc, CEO muốn Đầu vào chính xác theo văn bản gốc, ví d
 - Câu chữ lời dặn và thông báo. Cách bóc chữ HTML, miễn không thêm thư viện npm.
 - Kiểm thử dùng máy chủ giả trên 127.0.0.1 phục vụ HTML, PDF và trang chặn, cộng `claudeGia`. Vì kiểm thử cần tải từ 127.0.0.1, phần chặn địa chỉ nội bộ có công tắc riêng cho kiểm thử, chỉ bật qua biến môi trường trong kiểm thử.
 - Cách gửi PDF qua API: theo tài liệu Anthropic hiện hành (khối `document`, nguồn base64), kiểm lại giới hạn số trang và dung lượng trước khi cài.
+
+## Bổ sung 05/12/2026: Tải tệp lên (CEO đồng ý)
+
+Thử thật cho thấy vbpl.vn và thuvienphapluat.vn chặn máy đọc tự động (mã 403), moh.gov.vn dùng cấu hình mã hoá cũ. Vì vậy khung soạn có thêm nút **Tải tệp lên**: CEO tải PDF hoặc Word của văn bản về máy rồi chọn ở đây.
+
+- Cùng API, gửi `{ tep: { ten, du_lieu (base64) } }` thay cho `url`. Nhận `.pdf` (gửi Claude dạng khối `document`), `.docx` (bóc chữ bằng `chuTuDocx`), `.txt/.md/.csv`. Tối đa 10 MB. Không lưu tệp xuống đĩa.
+- Nguồn ghi `tệp <tên tệp>`. Mọi kiểm tra khác giữ nguyên: chỉ trang trên máy này, dữ liệu Đỏ không gửi, trần chi phí, sổ chi phí.
+- Sau soát cuối: API chỉ nhận yêu cầu từ trang chạy trên máy này và dạng JSON; tài liệu không thể đóng thẻ `<tai_lieu>` sớm; chặn thêm dạng IPv6 bọc IPv4, NAT64, 6to4, site-local, 198.18/15.

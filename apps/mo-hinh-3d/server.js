@@ -5,7 +5,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { taiDuongDan } = require('./doc-duong-dan');
+const { taiDuongDan, TOI_DA_CHU } = require('./doc-duong-dan');
 const { docCauHinhAi, chonMuc, mucGoiY, danhSachMuc, coDuPhong, tinhUsd, GIA } = require('./ai-cau-hinh');
 const { ngayVN, taoSoChiPhi, kiemTran } = require('./so-chi-phi');
 const { docQuyDinh, hieuLuc, napChoPhong, tomTatQuyDinh } = require('./quy-dinh');
@@ -1056,15 +1056,38 @@ const SCHEMA_DAU_VAO = {
   properties: { tieu_de: { type: 'string' }, dau_vao: { type: 'string' }, cau_hoi: { type: 'array', items: { type: 'string' } } },
 };
 const MA_LOI_TAI = { url: 400, noi_bo: 403 };
+// Tệp CEO tải lên (đường lui khi trang chặn máy đọc). Không lưu xuống đĩa.
+const LOI_TEP = (ma, message) => Object.assign(new Error(message), { ma });
+function docTepTaiLen(tep) {
+  const ten = path.basename(chu(tep.ten)).replace(/[^\p{L}\p{N}._ ()-]+/gu, '_').slice(0, 120);
+  const ext = path.extname(ten).toLowerCase();
+  const buf = Buffer.from(tep.du_lieu, 'base64');
+  if (!buf.length) throw LOI_TEP('tai_loi', 'Tệp rỗng.');
+  if (buf.length > TEP_TOI_DA) throw LOI_TEP('qua_lon', 'Tệp lớn hơn 10 MB. Hãy tách phần cần dùng thành tệp nhỏ hơn.');
+  const coBan = { url: '', tep: ten, tieu_de: ten, bi_cat: false };
+  if (ext === '.pdf') {
+    if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') throw LOI_TEP('tai_loi', 'Tệp không phải PDF hợp lệ.');
+    return { ...coBan, loai: 'pdf', du_lieu_b64: buf.toString('base64') };
+  }
+  let chuTep;
+  if (ext === '.docx') { try { chuTep = chuTuDocx(buf); } catch { chuTep = ''; } if (!chuTep.trim()) throw LOI_TEP('tai_loi', 'Không đọc được chữ trong tệp Word. Lưu lại dạng .docx hoặc xuất PDF rồi thử lại.'); }
+  else if (['.txt', '.md', '.csv'].includes(ext)) chuTep = buf.toString('utf8');
+  else throw LOI_TEP('khong_ho_tro', 'Chỉ đọc được tệp PDF, Word (.docx), .txt, .md, .csv. Tệp .doc cũ hãy lưu lại thành .docx.');
+  chuTep = chuTep.trim();
+  if (!chuTep) throw LOI_TEP('tai_loi', 'Tệp không có chữ để đọc.');
+  const biCat = chuTep.length > TOI_DA_CHU;
+  return { ...coBan, loai: 'van_ban', noi_dung: biCat ? chuTep.slice(0, TOI_DA_CHU) : chuTep, bi_cat: biCat };
+}
 // Không cho tài liệu tự đóng/mở thẻ bọc dữ liệu
 const boTheTaiLieu = (s) => String(s).replace(/<\s*(\/?)\s*tai_lieu/gi, '‹$1tai_lieu');
 async function dauVaoTuDuongDan(req, res) {
   // Chỉ trang chạy trên máy này: trang web lạ trong trình duyệt không được bắt máy chủ tải link và tiêu tiền Claude
   if (!cungMay(req)) return send(res, 403, { error: 'Chỉ soạn Đầu vào từ trang chạy trên máy này.' });
   if (!/^application\/json/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Cần gửi dữ liệu dạng JSON.' });
-  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  let b; try { b = await readBody(req, 15 * 1024 * 1024); } catch (e) { return send(res, 400, { error: e.message.replace('64 KB', '10 MB') }); }
   const url = chu(b.url);
-  if (!url) return send(res, 400, { error: 'Dán đường dẫn tài liệu trước.' });
+  const coTep = b.tep && typeof b.tep === 'object' && chu(b.tep.ten) && typeof b.tep.du_lieu === 'string';
+  if (!url && !coTep) return send(res, 400, { error: 'Dán đường dẫn hoặc tải tệp tài liệu lên trước.' });
   const mucDL = MUC_DL.includes(chu(b.muc_du_lieu)) ? chu(b.muc_du_lieu) : 'Vàng';
   if (mucDL === 'Đỏ') return send(res, 403, { error: 'Mức dữ liệu Đỏ: không gửi nội dung cho Claude. Người thật đọc tài liệu và viết Đầu vào.' });
   if (!process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: 'Chưa có khoá Claude. Gắn khoá ở trang Hồ sơ của tôi (/ho-so.html).' });
@@ -1074,8 +1097,9 @@ async function dauVaoTuDuongDan(req, res) {
   try { cham = kiemTranAI(cauHinhAi.cauHinh, null); } catch (e) { return send(res, 503, { error: 'Không đọc được sổ chi phí (' + e.message + '), không gọi Claude.' }); }
   if (cham) return send(res, 402, { error: cauChamTran(cham) });
   let tl;
-  try { tl = await taiDuongDan(url, { choPhepNoiBo: process.env.DOC_DUONG_DAN_CHO_NOI_BO === '1' }); }
+  try { tl = coTep ? docTepTaiLen(b.tep) : await taiDuongDan(url, { choPhepNoiBo: process.env.DOC_DUONG_DAN_CHO_NOI_BO === '1' }); }
   catch (e) { return send(res, MA_LOI_TAI[e.ma] || 422, { error: e.message }); }
+  const nhanNguon = tl.tep ? `tệp ${tl.tep}` : tl.url;
 
   const system = [
     `Bạn là Trợ lý điều phối (AI) của ${toChuc().gioiThieuNgan}.`,
@@ -1093,11 +1117,11 @@ async function dauVaoTuDuongDan(req, res) {
     `Mục tiêu CEO viết: ${chu(b.muc_tieu) || '(trống)'}`,
     `Đầu ra CEO viết: ${chu(b.dau_ra) || '(trống)'}`,
     `Tiêu chí CEO viết: ${(Array.isArray(b.tieu_chi) ? b.tieu_chi : []).map(chu).filter(Boolean).join('; ') || '(trống)'}`,
-    `Nguồn: ${tl.url}`,
+    `Nguồn: ${nhanNguon}`,
   ].join('\n');
   const content = tl.loai === 'pdf'
     ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: tl.du_lieu_b64 } }, { type: 'text', text: yeuCau + '\nTài liệu là tệp PDF đính kèm ở trên (coi như nằm trong <tai_lieu>).' }]
-    : [{ type: 'text', text: `${yeuCau}\n\n<tai_lieu nguon="${tl.url.replace(/"/g, '%22')}">\n${boTheTaiLieu(tl.noi_dung)}\n</tai_lieu>` }];
+    : [{ type: 'text', text: `${yeuCau}\n\n<tai_lieu nguon="${nhanNguon.replace(/["<>]/g, '')}">\n${boTheTaiLieu(tl.noi_dung)}\n</tai_lieu>` }];
   const cfgAi = cauHinhAi.cauHinh;
   const muc = cfgAi ? { muc: cfgAi.mac_dinh, ...cfgAi.muc[cfgAi.mac_dinh] } : { muc: null, model: CLAUDE_MODEL, effort: CLAUDE_EFFORT };
   let r;
@@ -1109,7 +1133,7 @@ async function dauVaoTuDuongDan(req, res) {
   send(res, 200, {
     dau_vao: chu(kq.dau_vao) || 'Không có',
     cau_hoi: (Array.isArray(kq.cau_hoi) ? kq.cau_hoi : []).map(chu).filter(Boolean),
-    nguon: { tieu_de: chu(kq.tieu_de) || tl.tieu_de, url: tl.url, loai: tl.loai },
+    nguon: { tieu_de: chu(kq.tieu_de) || tl.tieu_de, url: tl.url, loai: tl.loai, ...(tl.tep ? { tep: tl.tep } : {}) },
     bi_cat: tl.bi_cat,
     chi_phi_vnd: Math.round((Number(r.chi_phi_usd) || 0) * ((cfgAi && cfgAi.ty_gia_vnd) || 26000)),
   });

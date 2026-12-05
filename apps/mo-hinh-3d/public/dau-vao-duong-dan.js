@@ -26,8 +26,11 @@
     url.setAttribute('aria-label', 'Đường dẫn tài liệu');
     const doc = tao('button', { type: 'button', className: 'btn primary' }, 'Đọc và soạn');
     const dong = tao('button', { type: 'button', className: 'btn' }, 'Đóng');
-    hang.append(url, doc, dong);
-    const tt = tao('div', { className: 'chu' }, 'Máy chủ tải tài liệu, Claude soạn Đầu vào bám mục tiêu và ghi nguồn từng ý. Bạn xem trước rồi mới thêm vào. Có tính phí Claude.');
+    // Đường lui khi trang luật chặn máy đọc: tải tệp PDF/Word về máy rồi đưa vào đây
+    const chonTep = tao('input', { type: 'file', accept: '.pdf,.docx,.txt,.md,.csv', hidden: true });
+    const taiLen = tao('button', { type: 'button', className: 'btn', title: 'Trang luật chặn máy đọc? Tải tệp PDF/Word về máy rồi chọn ở đây' }, 'Tải tệp lên');
+    hang.append(url, doc, taiLen, dong, chonTep);
+    const tt = tao('div', { className: 'chu' }, 'Dán đường dẫn hoặc tải tệp (PDF, Word .docx, .txt; tối đa 10 MB). Claude soạn Đầu vào bám mục tiêu và ghi nguồn từng ý. Bạn xem trước rồi mới thêm vào. Có tính phí Claude.');
     tt.setAttribute('aria-live', 'polite');
     const kq = tao('div'); kq.hidden = true;
     khung.append(hang, tt, kq);
@@ -36,30 +39,44 @@
     dong.addEventListener('click', () => khung.remove());
     url.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doc.click(); } });
 
-    doc.addEventListener('click', async () => {
-      const lien = url.value.trim();
-      if (!lien) { tt.className = 'chu loi'; tt.textContent = 'Dán đường dẫn trước.'; url.focus(); return; }
+    // Gửi { url } hoặc { tep: { ten, du_lieu } } kèm ngữ cảnh phiếu
+    async function soan(nguonGui) {
       const ngu = (window.LAY_DAU_VAO[sel] || (() => ({})))();
       if (ngu.muc_du_lieu === 'Đỏ') { tt.className = 'chu loi'; tt.textContent = 'Mức dữ liệu Đỏ: không gửi tài liệu cho Claude. Người thật đọc và viết Đầu vào.'; return; }
-      doc.disabled = true; kq.hidden = true; kq.replaceChildren(); tt.className = 'chu';
+      doc.disabled = true; taiLen.disabled = true; kq.hidden = true; kq.replaceChildren(); tt.className = 'chu';
       const bd = Date.now();
-      const dem = setInterval(() => { tt.textContent = `Đang tải và soạn… ${Math.round((Date.now() - bd) / 1000)} giây (thường 20 giây – 2 phút)`; }, 1000);
-      tt.textContent = 'Đang tải và soạn…';
+      const dem = setInterval(() => { tt.textContent = `Đang đọc và soạn… ${Math.round((Date.now() - bd) / 1000)} giây (thường 20 giây – 2 phút)`; }, 1000);
+      tt.textContent = 'Đang đọc và soạn…';
       try {
-        const r = await fetch('/api/dau-vao/tu-duong-dan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: lien, ...ngu }) });
+        const r = await fetch('/api/dau-vao/tu-duong-dan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...nguonGui, ...ngu }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || ('Lỗi ' + r.status));
         tt.textContent = '';
         veKetQua(kq, j, o, khung);
       } catch (e) {
         tt.className = 'chu loi'; tt.textContent = e.message;
-      } finally { clearInterval(dem); doc.disabled = false; }
+      } finally { clearInterval(dem); doc.disabled = false; taiLen.disabled = false; }
+    }
+    doc.addEventListener('click', () => {
+      const lien = url.value.trim();
+      if (!lien) { tt.className = 'chu loi'; tt.textContent = 'Dán đường dẫn hoặc bấm Tải tệp lên.'; url.focus(); return; }
+      soan({ url: lien });
+    });
+    taiLen.addEventListener('click', () => chonTep.click());
+    chonTep.addEventListener('change', () => {
+      const f = chonTep.files && chonTep.files[0]; chonTep.value = '';
+      if (!f) return;
+      if (f.size > 10 * 1024 * 1024) { tt.className = 'chu loi'; tt.textContent = 'Tệp lớn hơn 10 MB. Hãy tách phần cần dùng thành tệp nhỏ hơn.'; return; }
+      const rd = new FileReader();
+      rd.onerror = () => { tt.className = 'chu loi'; tt.textContent = 'Không đọc được tệp trên máy.'; };
+      rd.onload = () => soan({ tep: { ten: f.name, du_lieu: String(rd.result).split(',')[1] || '' } });
+      rd.readAsDataURL(f);
     });
   }
 
   function veKetQua(kq, j, o, khung) {
     const nguon = j.nguon || {};
-    const dau = tao('div', { className: 'chu' }, `${nguon.tieu_de || 'Tài liệu'} · ${nguon.loai === 'pdf' ? 'PDF' : 'trang/văn bản'} · ≈ ${vnd(j.chi_phi_vnd)}` + (j.bi_cat ? ' · tài liệu dài, mới đọc phần đầu' : ''));
+    const dau = tao('div', { className: 'chu' }, `${nguon.tieu_de || 'Tài liệu'} · ${nguon.tep ? 'tệp ' + nguon.tep : nguon.loai === 'pdf' ? 'PDF' : 'trang/văn bản'} · ≈ ${vnd(j.chi_phi_vnd)}` + (j.bi_cat ? ' · tài liệu dài, mới đọc phần đầu' : ''));
     const noi = tao('div', { className: 'kq' }, j.dau_vao || 'Không có');
     kq.append(dau, noi);
     if (Array.isArray(j.cau_hoi) && j.cau_hoi.length) {
@@ -73,7 +90,7 @@
     kq.hidden = false;
     them.addEventListener('click', () => {
       const cu = o.value.trim();
-      const moi = `${j.dau_vao}\nNguồn: ${nguon.tieu_de || 'Tài liệu'} — ${nguon.url || ''}`;
+      const moi = `${j.dau_vao}\nNguồn: ${nguon.tieu_de || 'Tài liệu'} — ${nguon.url || ('tệp ' + (nguon.tep || ''))}`;
       o.value = (cu && cu !== 'Không có' ? cu + '\n\n' : '') + moi;
       o.dispatchEvent(new Event('input', { bubbles: true }));
       khung.remove(); o.focus();
