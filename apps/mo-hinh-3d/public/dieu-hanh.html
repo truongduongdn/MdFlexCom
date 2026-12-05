@@ -157,6 +157,8 @@ dl.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 16px;margin:0} dl.kv 
 <script>
 (async function(){
 const $=s=>document.querySelector(s);
+// Nhãn cho phản hồi Agent tự ghi (thiet-ke/agent-tu-phan-hoi.md)
+const tuDong=r=>r&&r.tu_dong?' <span class="tag" title="Agent tự ghi từ việc đã xảy ra">tự động</span>':"";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(m,err){ const t=document.createElement("div"); t.className="toast"+(err?" err":""); t.setAttribute("role","status"); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),3500); }
 async function api(u,o){ const r=await fetch(u,o); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||("Lỗi "+r.status)); return j; }
@@ -301,13 +303,13 @@ function veTrienKhai(b,m,ghi){
     ${dv.map(x=>`<tr><td><span class="dept-${esc(x.phong)}"><span class="dot"></span></span><b>${esc(x.ten)}</b><br><small>${esc(x.truong_phong||"")}</small></td>
       <td class="mono">${gio(x.nhan_luc)}</td><td>${esc(x.buoc)}</td><td class="n">${x.xong}/${x.tong}</td>
       <td>${[x.qua_han?'<span class="tag err">quá hạn</span>':"",x.vuong?'<span class="tag err">vướng</span>':"",x.cho_ceo?'<span class="tag warn">chờ CEO</span>':"",x.im_lang?'<span class="tag warn">im lặng</span>':""].join(" ")||"—"}</td>
-      <td>${x.phan_hoi_cuoi?`<b>${esc(x.phan_hoi_cuoi.loai)}</b> · ${gio(x.phan_hoi_cuoi.luc)}<br>${esc(x.phan_hoi_cuoi.noi_dung)}`:'<span class="empty">Chưa phản hồi</span>'}</td>
+      <td>${x.phan_hoi_cuoi?`<b>${esc(x.phan_hoi_cuoi.loai)}</b>${tuDong(x.phan_hoi_cuoi)} · ${gio(x.phan_hoi_cuoi.luc)}<br>${esc(x.phan_hoi_cuoi.noi_dung)}`:'<span class="empty">Chưa phản hồi</span>'}</td>
       <td>${x.phieu.length?`<a class="lnk mono" href="/phong.html?id=${encodeURIComponent(x.phong)}">${esc(x.phieu[x.phieu.length-1])}</a>`:""}
         ${x.phieu.length&&coTraLoi?`<br><button class="btn small" data-traloi="${esc(x.phieu[x.phieu.length-1])}" data-ten="${esc(x.ten)}">Trả lời</button>`:""}</td></tr>`).join("")}
     </tbody></table></div>
     <div id="hopTraLoi"></div>
     <h3>Phản hồi (mới nhất trước)</h3>
-    <ol class="log">${m.phan_hoi.map(r=>`<li class="ph-log"><b>${esc(r.loai)}</b> · ${esc(r.ai)} · ${gio(r.luc)} · <span class="mono">${esc(r.ma_phieu)}</span>${r.phong?" · "+esc(tenDV(r.phong)):""}<br>${esc(r.noi_dung)}</li>`).join("")||'<li class="empty">Chưa có phản hồi nào.</li>'}</ol>
+    <ol class="log">${m.phan_hoi.map(r=>`<li class="ph-log"><b>${esc(r.loai)}</b>${tuDong(r)} · ${esc(r.ai)} · ${gio(r.luc)} · <span class="mono">${esc(r.ma_phieu)}</span>${r.phong?" · "+esc(tenDV(r.phong)):""}<br>${esc(r.noi_dung)}</li>`).join("")||'<li class="empty">Chưa có phản hồi nào.</li>'}</ol>
     ${ghi?veFormGiao(m):""}`;
   if(ghi) taiPhieuGan();
 }

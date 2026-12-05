@@ -172,3 +172,20 @@ test('tom tat dai bi cat', async (t) => {
   assert.ok(ph.ghi_chu.includes('…'));
   assert.ok(!ph.ghi_chu.includes('a'.repeat(700)));
 });
+
+// ---------- Task 3: cờ tu_dong ra API và nhãn "tự động" trên trang ----------
+test('API muc tieu mang co tu_dong; trang hien nhan tu dong', async (t) => {
+  const s = await khoiDong({ coCau: 'vien-gut' }); t.after(() => s.dung());
+  const m = await s.goi('/api/muc-tieu', { ai: 'CEO', ten: 'Mục tiêu thử', ky: { loai: 'quy', tu: '2026-10-01', den: '2099-12-31', ten: 'Q4/2026' }, don_vi: ['pk'], muc_du_lieu: 'Vàng' });
+  assert.equal(m.status, 201, m.text);
+  const g = await s.goi(`/api/muc-tieu/${m.json.ma}/giao`, { ...giaoMau(['pk']), ai: 'CEO' });
+  assert.equal(g.status, 201, g.text);
+  const mt = (await s.goi(`/api/muc-tieu/${m.json.ma}`)).json;
+  assert.equal(mt.phan_hoi[0].tu_dong, true);
+  assert.equal(mt.don_vi_chi_tiet[0].phan_hoi_cuoi.tu_dong, true);
+  for (const trang of ['/dieu-hanh.html', '/phong.html']) {
+    const h = (await s.goi(trang)).text;
+    assert.ok(h.includes('tu_dong'), trang + ' chưa đọc cờ tu_dong');
+    assert.ok(h.includes('tự động'), trang + ' chưa có nhãn tự động');
+  }
+});

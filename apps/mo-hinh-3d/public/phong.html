@@ -472,7 +472,7 @@ function panePhieu(){
     </div><div class="pp-b">
     ${khoiAI(x)}
     ${khoiPhanHoi(x)}
-    <h3>Nhật ký</h3><ol class="log">${x.nhat_ky.slice().reverse().map(n=>`<li${n.hanh_dong==="Phản hồi"?' class="ph-log"':""}><b>${esc(n.hanh_dong)}${n.loai?" · "+esc(n.loai):""}</b> · <span class="mono">${esc(n.ai)}</span> · ${new Date(n.luc).toLocaleString("vi-VN")}
+    <h3>Nhật ký</h3><ol class="log">${x.nhat_ky.slice().reverse().map(n=>`<li${n.hanh_dong==="Phản hồi"?' class="ph-log"':""}><b>${esc(n.hanh_dong)}${n.loai?" · "+esc(n.loai):""}</b>${n.tu_dong?' <span class="tag" title="Agent tự ghi từ việc đã xảy ra">tự động</span>':""} · <span class="mono">${esc(n.ai)}</span> · ${new Date(n.luc).toLocaleString("vi-VN")}
       ${n.tu?`<br>${esc(n.tu)} → ${esc(n.den)}`:""}${n.ly_do?`<br>Lý do: ${esc(n.ly_do)}`:""}${n.ghi_chu?`<br>${esc(n.ghi_chu)}`:""}<br><span class="note mono">${esc(n.quy_dinh)}</span></li>`).join("")}</ol>
     </div></div>`;
 }

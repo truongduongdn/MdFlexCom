@@ -1,6 +1,6 @@
 # Agent tự phản hồi khi nhận phiếu và khi làm xong
 
-Ngày: 05/12/2026 · Trạng thái: chờ CEO duyệt
+Ngày: 05/12/2026 · Trạng thái: CEO đã duyệt, đã cài đặt
 
 ## Vì sao
 

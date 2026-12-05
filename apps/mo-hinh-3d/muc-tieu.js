@@ -185,7 +185,7 @@ function taoModuleMucTieu(dep) {
   const phanHoiTrong = (ds) => ds.flatMap((p) => p.nhat_ky.map((k, i) => ({ k, i, p })))
     .filter(({ k }) => k.hanh_dong === 'Phản hồi')
     .sort((a, b) => (b.k.luc.localeCompare(a.k.luc)) || (b.i - a.i))
-    .map(({ k, p }) => ({ luc: k.luc, ai: k.ai, loai: k.loai, noi_dung: k.ghi_chu, ma_phieu: p.ma, phong: p.phong || null }));
+    .map(({ k, p }) => ({ luc: k.luc, ai: k.ai, loai: k.loai, noi_dung: k.ghi_chu, ma_phieu: p.ma, phong: p.phong || null, tu_dong: !!k.tu_dong }));
 
   const BUOC = ['Mới', 'Đã nhận', 'Đang làm', 'Vướng', 'Chờ nghiệm thu', 'Chờ CEO duyệt', 'Xong'];
   // Bước của đơn vị = trạng thái của phiếu lá chậm nhất (Vướng được ưu tiên báo)
