@@ -67,6 +67,7 @@ textarea:focus-visible,.btn:focus-visible,.so:focus-visible{outline:2px solid va
 .tra-loi p,.tra-loi ul,.tra-loi ol{max-width:72ch;margin:0 0 12px}
 .tra-loi h3,.tra-loi h4{font-size:16px;margin:20px 0 8px}
 .tra-loi hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+.tra-loi code{font-family:var(--f-mono);font-size:11px;padding:1px 5px;border-radius:4px;background:var(--surface);border:1px solid var(--line);white-space:nowrap}
 .bang{overflow-x:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-btn)}
 .bang table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
 .bang th,.bang td{min-width:96px;padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -161,10 +162,14 @@ kiemTra();
 // Markdown tối giản của NotebookLM (tiêu đề, bảng, danh sách, **đậm**, *nghiêng*, [n]) → DOM.
 // Chỉ dùng textContent/createElement: nội dung từ ngoài không bao giờ thành HTML.
 function noiDong(cha,text){
+  // NotebookLM chèn <br> trong ô bảng: đổi thành phần tử xuống dòng, không bao giờ dùng innerHTML
+  const manh=String(text).split(/<br\s*\/?>/i);
+  if(manh.length>1){ manh.forEach((m,k)=>{ if(k) cha.append(document.createElement("br")); noiDong(cha,m); }); return; }
   const co=new Set(KQ.trich_dan.map(t=>t.so));
-  String(text).split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\d+(?:\s*[,–-]\s*\d+)*\])/).forEach(p=>{
+  String(text).split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[\d+(?:\s*[,–-]\s*\d+)*\])/).forEach(p=>{
     if(!p) return;
     let m;
+    if((m=/^`([^`]+)`$/.exec(p))){ const c=document.createElement("code"); c.textContent=m[1]; cha.append(c); return; }
     if((m=/^\*\*([^*]+)\*\*$/.exec(p))){ const b=document.createElement("strong"); noiDong(b,m[1]); cha.append(b); return; }
     if((m=/^\*([^*]+)\*$/.exec(p))){ const i=document.createElement("em"); noiDong(i,m[1]); cha.append(i); return; }
     if((m=/^\[([\d\s,–-]+)\]$/.exec(p))){
